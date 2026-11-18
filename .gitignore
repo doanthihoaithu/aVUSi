@@ -18,3 +18,5 @@ hydra_outputs
 2_anomaly_detector/results
 !2_anomaly_detector/results/README.md
 results/settings_five
+# Overleaf paper repo (separate git project)
+aVUSi_overleaf/
