@@ -24,21 +24,40 @@ os.makedirs(OUTPUT_DIR, exist_ok=True)
 # ── Config ────────────────────────────────────────────────────────────────────
 config = OmegaConf.load('../conf/config.yaml')
 
-DATASET_NAMES = ['settings_six', 'smd']
-DATASET_DISPLAY_NAMES = {'settings_six': 'Synthetic', 'smd': 'SMD'}
-RESULTS_PATHS = {
-    'settings_six': '../results/settings_six/results.csv',
-    'smd': '../results/smd/results.csv',
-}
-SERIES_INFO_PATHS = {
-    'settings_six': '../results/settings_six/series_information.csv',
-    'smd': '../results/smd/series_information.csv',
-}
+# Datasets shown in the combined figures, in manuscript order. A dataset is used only when its
+# results file exists and conf/config.yaml has a parameter_sensitivity_analysis entry for it
+# (ASD is skipped until results/asd/ is copied from the cluster).
+CANDIDATE_DATASET_NAMES = ['settings_six', 'smd', 'asd']
+DATASET_DISPLAY_NAMES = {'settings_six': 'Synthetic', 'smd': 'SMD', 'asd': 'ASD'}
+RESULTS_PATHS = {ds: f'../results/{ds}/results.csv' for ds in CANDIDATE_DATASET_NAMES}
+SERIES_INFO_PATHS = {ds: f'../results/{ds}/series_information.csv' for ds in CANDIDATE_DATASET_NAMES}
+VUSI_CURVE_DATA_PATHS = {ds: f'../results/{ds}/new_metrics' for ds in CANDIDATE_DATASET_NAMES}
 
-VUSI_CURVE_DATA_PATHS = {
-    'settings_six': '../results/settings_six/new_metrics',
-    'smd': '../results/smd/new_metrics',
-}
+
+def _dataset_available(dataset_name):
+    has_cfg = dataset_name in config['parameter_sensitivity_analysis']['datasets']
+    has_results = os.path.exists(RESULTS_PATHS[dataset_name])
+    if not (has_cfg and has_results):
+        print(f'Skipping dataset {dataset_name}: config entry={has_cfg}, results file={has_results}')
+    return has_cfg and has_results
+
+
+DATASET_NAMES = [ds for ds in CANDIDATE_DATASET_NAMES if _dataset_available(ds)]
+
+FIGURE_FORMAT = 'pdf'  # plots are vector graphics; the manuscript includes the PDF
+
+
+def build_figure_path(base_name, ext=FIGURE_FORMAT, **config_parts):
+    """Output path whose name records the configuration the figure was produced with.
+
+    build_figure_path('combined_x', params=['k', 'm'], datasets=['settings_six', 'smd'])
+    -> <OUTPUT_DIR>/combined_x_params-k-m_datasets-settings_six-smd.pdf
+    """
+    parts = [base_name]
+    for key, value in config_parts.items():
+        values = value if isinstance(value, (list, tuple)) else [value]
+        parts.append(f'{key}-' + '-'.join(str(v) for v in values))
+    return os.path.join(OUTPUT_DIR, '_'.join(parts) + f'.{ext}')
 
 
 
@@ -492,6 +511,7 @@ def plot_combined_average_ranking(datasets_data, save_path):
         bold_detectors_map = {
             'settings_six': ('tran_ad', 'avg_ens'),
             'smd': ('copod', 'avg_ens'),
+            'asd': ('tran_ad', 'avg_ens'),
         }
         bold_dets = bold_detectors_map.get(dataset_name, ())
 
@@ -1016,6 +1036,134 @@ def plot_combined_computation_time(datasets_data, parameters, save_path):
     fig.savefig(save_path, dpi=300, bbox_inches='tight', format=ext)
     print(f'Saved: {save_path}')
     # plt.close(fig)
+    return fig
+
+
+# ── Horizontal variants used in the manuscript: rows = parameters, cols = datasets ──
+_PARAM_LABEL = {'k': 'k', 'w': 'w', 'm': 'M'}
+
+
+def _fixed_param_label(param, cfg):
+    """x-axis label such as 'k[M=50]' or 'M[k=5]' (w is held at its default and not shown)."""
+    fixed = {'k': ('m', cfg.default_selected_n_interpretability_sensitivity_levels),
+             'w': ('k', cfg.default_selected_k),
+             'm': ('k', cfg.default_selected_k)}[param]
+    return f'{_PARAM_LABEL[param]}[{_PARAM_LABEL[fixed[0]]}={fixed[1]}]'
+
+
+def _drop_smd_k10(dataset_name, param, xs, cols):
+    # k=10 is a boundary artefact in SMD (same exclusion as the vertical variants)
+    if param == 'k' and dataset_name == 'smd':
+        pairs = [(x, c) for x, c in zip(xs, cols) if x != 10]
+        return [p[0] for p in pairs], [p[1] for p in pairs]
+    return xs, cols
+
+
+def plot_avusi_sensitivity_horizontal(datasets_data, hyper_parameters, save_path):
+    """aVUSi averaged per detector vs. each hyper-parameter (rows) on each dataset (cols)."""
+    n_datasets = len(datasets_data)
+    n_params = len(hyper_parameters)
+    fig, axes = plt.subplots(
+        nrows=n_params, ncols=n_datasets,
+        figsize=(3.0 * n_datasets, 2.0 * n_params + 0.6), squeeze=False,
+    )
+    algs = list(based_detector_map.keys()) + ['avg_ens']
+
+    for col_idx, (dataset_name, (df_full, _, _, cfg)) in enumerate(datasets_data.items()):
+        max_value = {'k': cfg.max_k, 'w': cfg.max_smoothing_window,
+                     'm': cfg.max_n_interpretability_sensitivity_levels}
+        find_value = {'k': find_k_in_name, 'w': find_w_in_name, 'm': find_m_in_name}
+        for row_idx, param in enumerate(hyper_parameters):
+            ax = axes[row_idx][col_idx]
+            _, cond_metrics = get_columns_by_parameter_sensitivity_config(df_full, cfg, param)
+            x_vals = [find_value[param](m, max_value[param]) for m in cond_metrics]
+            x_vals, cond_metrics = _drop_smd_k10(dataset_name, param, x_vals, cond_metrics)
+
+            for alg_idx, alg in enumerate(algs):
+                alg_mean = df_full[df_full['algorithm'] == alg][cond_metrics].mean()
+                ax.plot(x_vals, alg_mean, label=alg_rename_map.get(alg, alg),
+                        marker=random_markers[alg_idx], color=random_colors[alg_idx],
+                        linewidth=1.8, markersize=3.5)
+
+            if row_idx == 0:
+                ax.set_title(DATASET_DISPLAY_NAMES[dataset_name], fontsize=FONT_SIZE + 2, fontweight='bold')
+            ax.set_xlabel(_fixed_param_label(param, cfg), fontsize=FONT_SIZE - 2, fontweight='bold')
+            ax.set_ylabel('aVUSi' if col_idx == 0 else '', fontsize=FONT_SIZE - 2)
+            ax.xaxis.set_major_formatter(FormatStrFormatter('%d'))
+            ax.yaxis.set_major_formatter(FormatStrFormatter('%.1f'))
+            ax.tick_params(axis='both', labelsize=9)
+            ax.grid(linestyle='--', alpha=0.6)
+
+    handles, labels = axes[0][0].get_legend_handles_labels()
+    plt.tight_layout(rect=(0, 0, 1, 0.89))
+    fig.legend(handles, labels, loc='upper center', bbox_to_anchor=(0.5, 1.0),
+               ncol=(len(handles) + 1) // 2, frameon=True, fontsize=FONT_SIZE - 4, columnspacing=1.0)
+    fig.savefig(save_path, dpi=300, bbox_inches='tight')
+    print(f'Saved: {save_path}')
+    return fig
+
+
+def plot_computation_time_horizontal(datasets_data, parameters, save_path):
+    """AvgEns computation time of VUS-PR, NDCG@k and aVUSi vs. each parameter (rows) per dataset (cols).
+
+    k / w rows use a log y-axis and show all three measures; the M row shows only aVUSi
+    (the only measure that depends on M) on a linear axis.
+    """
+    n_datasets = len(datasets_data)
+    n_params = len(parameters)
+    fig, axes = plt.subplots(
+        nrows=n_params, ncols=n_datasets,
+        figsize=(3.0 * n_datasets, 2.1 * n_params + 0.6), squeeze=False,
+    )
+
+    for col_idx, (dataset_name, (df_full, _, _, cfg)) in enumerate(datasets_data.items()):
+        df_avg = df_full[df_full['algorithm'] == 'avg_ens']
+        ffvus_mean = df_avg['FFVUS_PR_computation_time'].mean() \
+            if 'FFVUS_PR_computation_time' in df_avg.columns else None
+
+        for row_idx, param in enumerate(parameters):
+            ax = axes[row_idx][col_idx]
+            indep_xs, indep_cols, cond_xs, cond_cols = _get_time_cols_by_param(df_full, cfg, param)
+            indep_xs, indep_cols = _drop_smd_k10(dataset_name, param, indep_xs, indep_cols)
+            cond_xs, cond_cols = _drop_smd_k10(dataset_name, param, cond_xs, cond_cols)
+            x_range = cond_xs or indep_xs
+            if not x_range:
+                continue
+
+            if param != 'm' and ffvus_mean is not None:
+                ax.axhline(ffvus_mean, label='VUS-PR', color=_METRIC_STYLE['ffvus']['color'],
+                           linewidth=2, linestyle='--')
+            series = [('NDCG@k', 'indep', indep_xs, indep_cols)] if param != 'm' else []
+            series.append(('aVUSi', 'cond', cond_xs, cond_cols))
+            for label, style_key, xs, cols in series:
+                if not cols:
+                    continue
+                means = df_avg[cols].mean().values
+                stds = df_avg[cols].std().values
+                ax.plot(xs, means, label=label, **{**_METRIC_STYLE[style_key], **_LINE_STYLE})
+                ax.fill_between(xs, np.maximum(means - stds, 1e-9), means + stds,
+                                color=_METRIC_STYLE[style_key]['color'], alpha=0.15)
+
+            if param != 'm':
+                ax.set_yscale('log')
+                ylabel = 'Time (s): [log]'
+            else:
+                ax.yaxis.set_major_formatter(FormatStrFormatter('%.2f'))
+                ylabel = 'Time (s): [linear]'
+            ax.set_xlim(x_range[0], x_range[-1])
+            if row_idx == 0:
+                ax.set_title(DATASET_DISPLAY_NAMES[dataset_name], fontsize=FONT_SIZE + 2, fontweight='bold')
+            ax.set_xlabel(_fixed_param_label(param, cfg), fontsize=FONT_SIZE - 2, fontweight='bold')
+            ax.set_ylabel(ylabel if col_idx == 0 else '', fontsize=FONT_SIZE - 2)
+            ax.xaxis.set_major_formatter(FormatStrFormatter('%d'))
+            ax.tick_params(axis='both', labelsize=9)
+
+    handles, labels = axes[0][0].get_legend_handles_labels()
+    plt.tight_layout(rect=(0, 0.08, 1, 1))
+    fig.legend(handles, labels, loc='lower center', bbox_to_anchor=(0.5, 0.0),
+               ncol=len(handles), frameon=True, fontsize=FONT_SIZE - 2)
+    fig.savefig(save_path, dpi=300, bbox_inches='tight')
+    print(f'Saved: {save_path}')
     return fig
 
 
@@ -1549,85 +1697,88 @@ if __name__ == '__main__':
         print(f'Loaded {dataset_name}: {len(df_full)} rows, k={cfg.default_selected_k}, '
               f'w={cfg.default_selected_smoothing_window}, m={cfg.default_selected_n_interpretability_sensitivity_levels}')
 
-    # # Figure 1: Combined boxplot (vertical, 2 rows × 3 cols)
+    ds = DATASET_NAMES  # recorded in every combined figure's file name
+
+    # ── Figures included in the manuscript ──────────────────────────────────
+    # Fig. 6: average rankings (VUS-PR, NDCG@k, AddC, HarC, aVUSi) per dataset
+    plot_combined_average_ranking(
+        datasets_data,
+        save_path=build_figure_path('combined_average_ranking_plot', datasets=ds),
+    )
+
+    # Fig. 8: aVUSi sensitivity to k (top row) and M (bottom row)
+    plot_avusi_sensitivity_horizontal(
+        datasets_data,
+        hyper_parameters=['k', 'm'],
+        save_path=build_figure_path('combined_all_hyper_parameters_sensitivity_only_avusi_horizontal',
+                                    params=['k', 'm'], datasets=ds),
+    )
+
+    # Fig. 9: computation time vs k (log) and M (linear)
+    plot_computation_time_horizontal(
+        datasets_data,
+        parameters=['k', 'm'],
+        save_path=build_figure_path('combined_computation_time_scalability_horizontal',
+                                    params=['k', 'm'], datasets=ds),
+    )
+
+    # Fig. 5: VUSi curves of the motivating example (DAE, TranAD, RBF on synthetic batch 999)
+    visualized_detectors = ['denoising_auto_encoder', 'tran_ad', 'random_black_forest']
+    time_series_id = 'synthetic_batch_999.out'
+    dataset_name = 'settings_six'
+    plot_vusi_curve(
+        datasetname=dataset_name, time_series_id=time_series_id,
+        visualized_detectors=visualized_detectors,
+        save_path=build_figure_path(f'vusi_curve_for_time_series_{time_series_id}_in_{dataset_name}',
+                                    detectors=visualized_detectors),
+    )
+
+    # ── Supplementary figures (not in the manuscript) ───────────────────────
     plot_combined_three_metrics_boxplot(
         datasets_data,
-        save_path=f'{OUTPUT_DIR}/combined_three_metrics_boxplot.png',
+        save_path=build_figure_path('combined_three_metrics_boxplot', datasets=ds),
     )
-
-    # Figure 2: Combined boxplot (horizontal, 3 rows × 2 cols)
     plot_combined_three_metrics_boxplot_horizontal(
         datasets_data,
-        save_path=f'{OUTPUT_DIR}/combined_three_metrics_boxplot_horizontal.png',
+        save_path=build_figure_path('combined_three_metrics_boxplot_horizontal', datasets=ds),
     )
-
-    # Figure 4: Combined hyper-parameter sensitivity (2 rows × 5 cols)
     plot_combined_hyper_parameter_sensitivity(
         datasets_data,
         hyper_parameters=['k', 'w', 'm'],
-        save_path=f'{OUTPUT_DIR}/combined_all_hyper_parameters_sensitivity.png',
+        save_path=build_figure_path('combined_all_hyper_parameters_sensitivity',
+                                    params=['k', 'w', 'm'], datasets=ds),
     )
-
-    # Figure 5: Computation time scalability analysis (2 rows × 3 cols)
     plot_combined_computation_time(
         datasets_data,
         parameters=['k', 'w', 'm'],
-        save_path=f'{OUTPUT_DIR}/combined_computation_time_scalability.png',
+        save_path=build_figure_path('combined_computation_time_scalability',
+                                    params=['k', 'w', 'm'], datasets=ds),
     )
-
-    # # Figure 3: Combined average ranking (1 row × 2 cols)
-    plot_combined_average_ranking(
-        datasets_data,
-        save_path=f'{OUTPUT_DIR}/combined_average_ranking_plot.png',
-    )
-
-    plot_critical_difference(
-        datasets_data,
-        save_path=f'{OUTPUT_DIR}/combined_critical_difference_diagram.png',
-    )
-
-    # Figure 5b: Compact computation time (3 rows × 2 cols, single-column)
     plot_compact_computation_time(
         datasets_data,
         parameters=['k', 'w', 'm'],
-        save_path=f'{OUTPUT_DIR}/compact_computation_time_scalability.png',
+        save_path=build_figure_path('compact_computation_time_scalability',
+                                    params=['k', 'w', 'm'], datasets=ds),
     )
-
-    # Figure 6: Time complexity vs. series length (synthetic only)
+    plot_critical_difference(
+        datasets_data,
+        save_path=build_figure_path('combined_critical_difference_diagram', datasets=ds),
+    )
     plot_time_complexity_vs_series_length(
-        save_path=f'{OUTPUT_DIR}/time_complexity_vs_series_length.png',
+        save_path=build_figure_path('time_complexity_vs_series_length', datasets='settings_six'),
     )
 
-    visualized_detectors = ['denoising_auto_encoder',
-                            'tran_ad',
-                            'random_black_forest',
-                            # 'hbos',
-                            # 'auto_encoder',
-                            # 'cblof',
-                            # 'omni_anomaly',
-                            # 'copod',
-                            # 'mtad_gat',
-                            # 'encdec_ad'
-                            # 'avg_ens',
-                            ]
-
-    time_series_id = 'synthetic_batch_999.out'
-    dataset_name = 'settings_six'
-    plot_metrics_for_a_single_time_series(datasetname=dataset_name,
-                                          time_series_id=time_series_id,
-                                          save_path=f'{OUTPUT_DIR}/metrics_for_time_series_{time_series_id}_in_{dataset_name}.png',)
-    #
-    plot_vusi_curve(datasetname=dataset_name,
-                                          time_series_id=time_series_id,visualized_detectors=visualized_detectors,
-                                          save_path=f'{OUTPUT_DIR}/vusi_curve_for_time_series_{time_series_id}_in_{dataset_name}.png', )
-
-    time_series_id = 'machine-3-1.out'
-    dataset_name = 'smd'
-    plot_metrics_for_a_single_time_series(datasetname=dataset_name,
-                                          time_series_id=time_series_id,
-                                          save_path=f'{OUTPUT_DIR}/metrics_for_time_series_{time_series_id}_in_{dataset_name}.png',)
-
-    plot_vusi_curve(datasetname=dataset_name,
-                    time_series_id=time_series_id, visualized_detectors=visualized_detectors,
-                    save_path=f'{OUTPUT_DIR}/vusi_curve_for_time_series_{time_series_id}_in_{dataset_name}.png', )
+    # Per-series measure tables (candidate for Fig. 1(c))
+    for time_series_id, dataset_name in [('synthetic_batch_999.out', 'settings_six'),
+                                         ('machine-3-1.out', 'smd')]:
+        plot_metrics_for_a_single_time_series(
+            datasetname=dataset_name, time_series_id=time_series_id,
+            save_path=build_figure_path(f'metrics_for_time_series_{time_series_id}_in_{dataset_name}'),
+        )
+    plot_vusi_curve(
+        datasetname='smd', time_series_id='machine-3-1.out',
+        visualized_detectors=visualized_detectors,
+        save_path=build_figure_path('vusi_curve_for_time_series_machine-3-1.out_in_smd',
+                                    detectors=visualized_detectors),
+    )
     print(f'\nAll combined figures saved to {OUTPUT_DIR}/')
