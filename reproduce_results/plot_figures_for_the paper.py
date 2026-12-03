@@ -52,7 +52,7 @@ based_detector_map = {
     'auto_encoder': 'AE',
     'tran_ad': 'TranAD',
     'omni_anomaly': 'OmniAno.',
-    'mtad_gat': 'Mtad-GAT',
+    'mtad_gat': 'MTAD-GAT',
     'copod': 'COPOD',
     'encdec_ad': 'EncDec',
 }
@@ -70,7 +70,7 @@ alg_rename_map = {**based_detector_map, **scenario_map, **ensemble_map, **single
 
 # ── Metric name maps ──────────────────────────────────────────────────────────
 independent_metric_name_map = {
-    f'INDEPENDENT_INTERPRETABILITY_NDCG_HIT_K_{k}_W_{w}_SCORE_WITH_SMOOTHING': f'IndepNDCG@k={k},w={w}'
+    f'INDEPENDENT_INTERPRETABILITY_NDCG_HIT_K_{k}_W_{w}_SCORE_WITH_SMOOTHING': f'NDCG@k={k},w={w}'
     for (k, w) in itertools.product(range(1, 39), range(0, 31))
 }
 conditional_metric_name_map = {
@@ -399,7 +399,8 @@ def _compute_average_ranking(ranking_dfs_dict, metrics):
 def _format_metric_label(label):
     if '@' in label:
         name, _ = label.split('@', 1)
-        return name
+        # k is part of the NDCG@k metric name, keep it in the short label
+        return f'{name}@k' if name == 'NDCG' else name
     return label
 
 
@@ -741,7 +742,7 @@ def plot_combined_hyper_parameter_sensitivity(datasets_data, hyper_parameters, s
                     linewidth=1.8, markersize=3.5,
                 )
 
-            metric_label = 'aVUSi' if is_avusi else 'IndepNDCG'
+            metric_label = 'aVUSi' if is_avusi else 'NDCG@k'
             xlabel = investigated_parameter.upper() if investigated_parameter == 'm' else investigated_parameter
 
             ax.set_title(metric_label if row_idx == 0 else '', fontsize=FONT_SIZE-2, pad=8, fontweight='bold')
@@ -948,7 +949,7 @@ def plot_combined_computation_time(datasets_data, parameters, save_path):
                 means = df_avg[indep_cols].mean().values
                 stds  = df_avg[indep_cols].std().values
                 color = _METRIC_STYLE['indep']['color']
-                ax.plot(indep_xs, means, label='IndepNDCG',
+                ax.plot(indep_xs, means, label='NDCG@k',
                         **{**_METRIC_STYLE['indep'], **_LINE_STYLE})
                 ax.fill_between(indep_xs,
                                 np.maximum(means - stds, 1e-9),
@@ -1097,7 +1098,7 @@ def plot_compact_computation_time(datasets_data, parameters, save_path):
                 means = df_avg[indep_cols].mean().values
                 stds  = df_avg[indep_cols].std().values
                 color = _METRIC_STYLE['indep']['color']
-                ax.plot(indep_xs, means, label='IndepNDCG',
+                ax.plot(indep_xs, means, label='NDCG@k',
                         color=color, marker='s', linewidth=lw, markersize=ms)
                 ax.fill_between(indep_xs,
                                 np.maximum(means - stds, 1e-9), means + stds,
@@ -1204,7 +1205,7 @@ def plot_time_complexity_vs_series_length(save_path):
             (
                 f'INDEPENDENT_INTERPRETABILITY_NDCG_HIT_K_{selected_k}_W_{selected_w}'
                 f'_SCORE_WITH_SMOOTHING_computation_time',
-                f'IndepNDCG (k={selected_k}, w={selected_w})',
+                f'NDCG@k (k={selected_k}, w={selected_w})',
                 random_colors[0], 'o',
             ),
             (
@@ -1255,7 +1256,7 @@ def plot_metrics_for_a_single_time_series(datasetname, time_series_id, save_path
         return
 
     # Column 0 = Detector name; columns 1-4 = metric values
-    col_labels = ['Detector', 'VUS-\nPR', 'Indep\nNDCG', 'Avg.\n(i.e. AddC)', 'aVUSi']
+    col_labels = ['Detector', 'VUS-\nPR', 'NDCG@k', 'Avg.\n(i.e. AddC)', 'aVUSi']
     n_metric_cols = len(col_labels) - 1  # 4
 
     # Build value matrix (strings for display, floats for comparison)
