@@ -129,3 +129,9 @@ STEP 4 — Compute metrics  (Module 3)
 
   To reproduce all paper figures:
     reproduce_results/plot_figures_in_the_paper.ipynb
+
+  Fig. 4 + Table 3 (synthetic scenarios, from saved data, no detector runs needed):
+    python reproduce_results/plot_synthetic_scenarios.py
+      Input   →  reproduce_results/synthetic_scenarios_data/synthetic_scenario_data.csv
+      Output  →  reproduce_results/combined_figures/synthetic_scenarios.{pdf,png}
+                 reproduce_results/combined_figures/synthetic_scenarios_metrics.{tex,csv}

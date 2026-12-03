@@ -271,6 +271,8 @@ aVUSi/
 │   ├── plot_figures_in_the_paper.ipynb        # Main notebook — run this to reproduce all figures
 │   ├── plot_figures_for_the paper.py          # Figure functions for evaluation results
 │   ├── plot_figures_for_avusi_pipeline.py     # Figure function for the aVUSi pipeline illustration
+│   ├── plot_synthetic_scenarios.py            # Fig. 4 + Table 3: synthetic scenarios S0–S2 × I0–I4
+│   ├── synthetic_scenarios_data/              # Saved scenario sequences used by plot_synthetic_scenarios.py
 │   └── combined_figures/                      # Output directory (auto-created)
 ├── results/                      # Pre-computed evaluation results (CSV) used by the notebook
 │   ├── settings_six/
@@ -426,6 +428,14 @@ The plot shows:
 Please refer to [`reproduce_results/plot_figures_in_the_paper.ipynb`](reproduce_results/plot_figures_in_the_paper.ipynb) for the complete code to reproduce all figures in the paper, including the main evaluation results on the synthetic and SMD datasets.
 
 Python scripts for plotting individual figures are also provided in the same directory for easier reuse.
+For example, the synthetic scenarios figure and its metrics table (Fig. 4 and Table 3) are produced by
+
+```bash
+python reproduce_results/plot_synthetic_scenarios.py
+```
+
+which writes `synthetic_scenarios.pdf`, `synthetic_scenarios_metrics.tex` and `synthetic_scenarios_metrics.csv`
+to `reproduce_results/combined_figures/`.
 
 ---
 
