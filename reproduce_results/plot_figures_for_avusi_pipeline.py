@@ -187,6 +187,8 @@ INTERP_ANNOT_STYLES = [
 FONT_SIZE = 11
 TICK_FONT_SIZE = FONT_SIZE - 3
 LEGEND_FONT_SIZE = FONT_SIZE - 2
+# Vertical position (axes coords) of the in-panel titles L, S, I, PS^m
+PANEL_TITLE_Y = 0.35
 
 # Region labels and interpretability annotations
 REGION_LABELS  = ["Anomaly 1\n(Fully Interpretable)",
@@ -235,6 +237,9 @@ def plot_avusi_pipeline(
     detector_name: str = "HBOS",
     figsize: tuple[float, float] = (6, 7.5),
     save_path: str = None,
+    measure_name: str = "aVUSi",
+    vusi_name: str = "VUSi",
+    vus_pr_name: str = "VUS-PR",
 ) -> plt.Figure:
     """
     Draw the aVUSi computation pipeline illustration figure.
@@ -246,6 +251,12 @@ def plot_avusi_pipeline(
         save_path:     If provided, saves PDF and PNG to this base path
                        (e.g. "avusi_figure" → saves avusi_figure.pdf
                        and avusi_figure.png). If None, does not save.
+        measure_name:  Display name of the main measure (e.g. "aVUSi",
+                       "JAIM") shown in the summary annotation.
+        vusi_name:     Display name of the curve (e.g. "VUSi", "ACCi")
+                       shown on the curve, axis label, and annotations.
+        vus_pr_name:   Display name of the VUS-PR reference (e.g.
+                       "VUS-PR", "Acc (VUS-PR)") shown on the plot.
 
     Returns:
         matplotlib Figure object.
@@ -279,7 +290,7 @@ def plot_avusi_pipeline(
         2, 1, subplot_spec=outer[0], height_ratios=[0.8, 1], hspace=0.50,
     )
     inner_signals = gridspec.GridSpecFromSubplotSpec(
-        3, 1, subplot_spec=top_split[0], hspace=0.10,
+        3, 1, subplot_spec=top_split[0], hspace=0.30,
     )
     inner_ps = gridspec.GridSpecFromSubplotSpec(
         3, 1, subplot_spec=top_split[1], hspace=0.38,
@@ -298,7 +309,7 @@ def plot_avusi_pipeline(
     ax_L.step(t, L, color=COLORS["label"], lw=1.4,
               where="post", zorder=3)
     _style_time_axis(ax_L, "", COLORS["label"], T)
-    ax_L.text(0.98, 0.6, "Univariate Label $L$",
+    ax_L.text(0.98, PANEL_TITLE_Y, "Univariate Label $L$",
               transform=ax_L.transAxes, fontsize=LEGEND_FONT_SIZE,
               ha="right", color=COLORS["label"])
     # ax_L.set_title("aVUSi Computation Pipeline",
@@ -315,7 +326,7 @@ def plot_avusi_pipeline(
     _shade_anomalies(ax_S, regions, T)
     ax_S.plot(t, S, color=COLORS["score"], lw=0.9, zorder=3)
     _style_time_axis(ax_S, "", COLORS["score"], T)
-    ax_S.text(0.98, 0.6, "Anomaly Score $S$",
+    ax_S.text(0.98, PANEL_TITLE_Y, "Anomaly Score $S$",
               transform=ax_S.transAxes, fontsize=LEGEND_FONT_SIZE,
               ha="right", color=COLORS["score"])
 
@@ -324,7 +335,7 @@ def plot_avusi_pipeline(
     ax_I.step(t, I, color=COLORS["interp"],
               lw=1.2, where="post", zorder=4)
     _style_time_axis(ax_I, "", COLORS["interp"], T, last=False)
-    ax_I.text(0.98, 0.6, "Interpretability Score $I$",
+    ax_I.text(0.98, PANEL_TITLE_Y, "Interpretability Score $I$",
               transform=ax_I.transAxes, fontsize=LEGEND_FONT_SIZE,
               ha="right", color=COLORS["interp"])
 
@@ -345,7 +356,7 @@ def plot_avusi_pipeline(
         ax.plot(t, PS, color=COLORS["ps"], lw=0.9, zorder=3)
         # ax.fill_between(t, 0, PS, color=COLORS["ps"], alpha=0.18)
         _style_time_axis(ax, "", COLORS["ps"], T, last=last)
-        ax.text(0.98, 0.6, f"PS$^{{{m_lbl}}}$",
+        ax.text(0.98, PANEL_TITLE_Y, f"PS$^{{{m_lbl}}}$",
                 transform=ax.transAxes, fontsize=LEGEND_FONT_SIZE,
                 ha="right", color=COLORS["ps"])
 
@@ -410,20 +421,20 @@ def plot_avusi_pipeline(
                          color=COLORS["fill"], alpha=0.7, zorder=2)
     ax_vusi.plot(m_vals, VUSi,
                  color=COLORS["vusi"], lw=2.0, zorder=3,
-                 label="VUSi")
+                 label=vusi_name)
     ax_vusi.axhline(vus_pr, color=COLORS["gray"],
                     lw=1.0, ls="-.", zorder=2,
-                    label=f"VUS-PR = {vus_pr:.3f}")
+                    label=f"{vus_pr_name} = {vus_pr:.3f}")
     ax_vusi.annotate(
-        f"VUS-PR={vus_pr:.3f}",
+        f"{vus_pr_name}={vus_pr:.3f}",
         xy=(1.0, vus_pr), xycoords=("axes fraction", "data"),
         xytext=(-4, 4), textcoords="offset points",
         ha="right", va="bottom", fontsize=FONT_SIZE, color=COLORS["gray"],
     )
 
-    # aVUSi label
+    # Main measure label
     ax_vusi.text(0.50, 0.25,
-                 f"aVUSi = {aVUSi:.3f}\n(Area under VUSi curve)",
+                 f"{measure_name} = {aVUSi:.3f}\n(Area under {vusi_name} curve)",
                  ha="center", va="center", fontsize=FONT_SIZE,
                  color=COLORS["vusi"], fontweight="bold",
                  transform=ax_vusi.transAxes)
@@ -437,7 +448,7 @@ def plot_avusi_pipeline(
     vusi_m1      = float(VUSi[-1])
 
     ax_vusi.annotate(
-        f"VUSi$^{{m=0}}$={vusi_m0:.2f}",
+        f"{vusi_name}$^{{m=0}}$={vusi_m0:.2f}",
         xy=(0.0, vusi_m0), xytext=(0.18, vusi_m0 + 0.10),
         fontsize=FONT_SIZE, color=COLORS["vusi"],
         arrowprops=dict(arrowstyle="-|>", color=COLORS["vusi"],
@@ -446,7 +457,7 @@ def plot_avusi_pipeline(
         ha="center",
     )
     ax_vusi.annotate(
-        f"VUSi$^{{m=0.5}}$={vusi_m_middle:.2f}",
+        f"{vusi_name}$^{{m=0.5}}$={vusi_m_middle:.2f}",
         xy=(m_val_mid, vusi_m_middle),
         xytext=(m_val_mid + 0.18, vusi_m_middle + 0.08),
         fontsize=FONT_SIZE, color=COLORS["vusi"],
@@ -456,7 +467,7 @@ def plot_avusi_pipeline(
         ha="center",
     )
     ax_vusi.annotate(
-        f"VUSi$^{{m=1}}$={vusi_m1:.2f}",
+        f"{vusi_name}$^{{m=1}}$={vusi_m1:.2f}",
         xy=(1.0, vusi_m1), xytext=(0.82, vusi_m1 + 0.12),
         fontsize=FONT_SIZE, color=COLORS["vusi"],
         arrowprops=dict(arrowstyle="-|>", color=COLORS["vusi"],
@@ -489,7 +500,7 @@ def plot_avusi_pipeline(
     ax_vusi.set_xlim(-0.02, 1.02)
     ax_vusi.set_ylim(0, 1.0)
     ax_vusi.set_xlabel("Interpretability sensitivity level $m$", fontsize=FONT_SIZE)
-    ax_vusi.set_ylabel("VUSi", fontsize=FONT_SIZE)
+    ax_vusi.set_ylabel(vusi_name, fontsize=FONT_SIZE)
     # ax_vusi.set_title(
     #     "Compute VUSi$^m$ $\\rightarrow$ aVUSi",
     #     fontsize=FONT_SIZE, fontweight="bold", pad=5,
@@ -504,7 +515,10 @@ def plot_avusi_pipeline(
 
     # Add ticks at VUSi(m=0.5) coordinates and colour them
     x_ticks = sorted(set([0.0, 0.2, 0.4, 0.5, 0.6, 0.8, 1.0, round(float(m_val_mid), 4)]))
-    y_ticks = sorted(set([0.0, 0.2, 0.4, 0.6, 0.8, 1.0, round(float(vusi_m_middle), 2)]))
+    # Drop regular ticks too close to VUSi(m=0.5) so their labels do not overlap
+    vusi_mid_tick = round(float(vusi_m_middle), 2)
+    y_ticks = sorted([y for y in [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]
+                      if abs(y - vusi_mid_tick) >= 0.05] + [vusi_mid_tick])
     ax_vusi.set_xticks(x_ticks)
     ax_vusi.set_yticks(y_ticks)
     ax_vusi.tick_params(labelsize=TICK_FONT_SIZE)
@@ -551,6 +565,34 @@ def plot_avusi_pipeline(
     return fig
 
 
+def plot_jaim_pipeline(
+    data: dict,
+    detector_name: str = "HBOS",
+    figsize: tuple[float, float] = (6, 7.5),
+    save_path: str = None,
+) -> plt.Figure:
+    """
+    Same as plot_avusi_pipeline, but the main measure is labeled "JAIM"
+    instead of "aVUSi".
+
+    Args:
+        data:          Output of generate_avusi_demo_data().
+        detector_name: Name shown on the anomaly score panel.
+        figsize:       Figure size in inches (width, height).
+        save_path:     If provided, saves PDF and PNG to this base path.
+
+    Returns:
+        matplotlib Figure object.
+    """
+    return plot_avusi_pipeline(
+        data,
+        detector_name=detector_name,
+        figsize=figsize,
+        save_path=save_path,
+        measure_name="JAIM",
+    )
+
+
 # ═══════════════════════════════════════════════════════════════════════
 # PART 3 — MAIN
 # ═══════════════════════════════════════════════════════════════════════
@@ -577,4 +619,11 @@ if __name__ == "__main__":
         detector_name="Synthetic",
         figsize=(7, 6),
         save_path=save_path,
+    )
+
+    fig_jaim = plot_jaim_pipeline(
+        data=data,
+        detector_name="Synthetic",
+        figsize=(7, 6),
+        save_path=os.path.join(OUTPUT_DIR, 'jaim_illustration'),
     )
