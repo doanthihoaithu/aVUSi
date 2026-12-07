@@ -105,7 +105,7 @@ See [`data/README.md`](data/README.md) for input data structure and [`results/RE
 
 ### Synthetic Dataset
 
-| Detector | VUS-PR | IndepNDCG | aVUSi |
+| Detector | VUS-PR | NDCG@k | aVUSi |
 |---|---|---|---|
 | AvgEns | — | — | **Best** |
 | TranAD | **Best** | — | 3rd |
@@ -113,13 +113,13 @@ See [`data/README.md`](data/README.md) for input data structure and [`results/RE
 
 ### SMD Dataset
 
-| Detector | VUS-PR | IndepNDCG | aVUSi |
+| Detector | VUS-PR | NDCG@k | aVUSi |
 |---|---|---|---|
 | AvgEns | **Best** | 2nd | **Best** |
 | CBLOF | 2nd | — | — |
 | COPOD | — | **Best** | 2nd |
 
-Key finding: **AvgEns consistently ranks first under aVUSi**, demonstrating that ensembling effectively balances accuracy and interpretability even when individual detectors trade one off against the other (e.g., DAE: VUS-PR = 0.85 but IndepNDCG = 0.00; HBOS: VUS-PR = 0.42 but IndepNDCG = 0.98).
+Key finding: **AvgEns consistently ranks first under aVUSi**, demonstrating that ensembling effectively balances accuracy and interpretability even when individual detectors trade one off against the other (e.g., DAE: VUS-PR = 0.85 but NDCG@k = 0.00; HBOS: VUS-PR = 0.42 but NDCG@k = 0.98).
 
 ---
 

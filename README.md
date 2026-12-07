@@ -20,9 +20,9 @@ aVUSi builds upon **VUS-PR** — a threshold-independent, range-based accuracy m
 
 Existing anomaly detection benchmarks primarily focus on detection accuracy and treat interpretability as a separate post-hoc analysis. This disconnect makes it difficult to systematically compare detectors that trade one aspect against the other. For example:
 
-- A detector may achieve strong detection accuracy while **completely failing** to identify which dimensions caused the anomaly (e.g., DAE: VUS-PR = 0.85, IndepNDCG = 0.00).
-- A detector may provide highly accurate explanations but only moderate detection accuracy (e.g., HBOS: VUS-PR = 0.42, IndepNDCG = 0.98).
-- Two detectors may achieve identical accuracy and interpretability scores independently, yet behave very differently in practice (e.g., TranAD vs. RBF: both VUS-PR = 0.83, both IndepNDCG ≈ 0.99, yet aVUSi = 0.88 vs. 0.93).
+- A detector may achieve strong detection accuracy while **completely failing** to identify which dimensions caused the anomaly (e.g., DAE: VUS-PR = 0.85, NDCG@k = 0.00).
+- A detector may provide highly accurate explanations but only moderate detection accuracy (e.g., HBOS: VUS-PR = 0.42, NDCG@k = 0.98).
+- Two detectors may achieve identical accuracy and interpretability scores independently, yet behave very differently in practice (e.g., TranAD vs. RBF: both VUS-PR = 0.83, both NDCG@k ≈ 0.99, yet aVUSi = 0.88 vs. 0.93).
 
 aVUSi addresses this gap by providing a **unified, threshold-independent** measure that rewards detectors that are both accurate and interpretable.
 
@@ -54,7 +54,7 @@ aVUSi proceeds in five steps (see Algorithm 1 and Figure 1 in the paper). More d
 | Steps 3–5 | Penalizing and aggregating | O(η · τ · M) |
 | **Total** | | **O(T · w · d + \|T_A\| · d log d + η · τ · M)** |
 
-In practice, aVUSi is approximately 20× slower than VUS-PR and 2× slower than IndepNDCG. Since evaluation is performed **offline** after detector inference, this overhead does not affect detector runtime.
+In practice, aVUSi is approximately 20× slower than VUS-PR and 2× slower than NDCG@k. Since evaluation is performed **offline** after detector inference, this overhead does not affect detector runtime.
 
 ---
 
@@ -179,7 +179,7 @@ Both datasets provide **dimension-wise ground-truth labels**, which are required
 
 #### Synthetic Dataset (top detectors by each measure)
 
-| Detector | VUS-PR | IndepNDCG | aVUSi |
+| Detector | VUS-PR | NDCG@k | aVUSi |
 |---|---|---|---|
 | AvgEns | — | — | **Best** |
 | TranAD | **Best** | — | 3rd |
@@ -187,7 +187,7 @@ Both datasets provide **dimension-wise ground-truth labels**, which are required
 
 #### SMD Dataset (top detectors by each measure)
 
-| Detector | VUS-PR | IndepNDCG | aVUSi |
+| Detector | VUS-PR | NDCG@k | aVUSi |
 |---|---|---|---|
 | AvgEns | **Best** | 2nd | **Best** |
 | CBLOF | 2nd | — | — |
@@ -258,7 +258,7 @@ aVUSi/
 │   └── README.md
 ├── 2_anomaly_detector/           # Module 2: run interpretable detectors, produce S and DCM
 │   └── README.md
-├── 3_metric_calculator/          # Module 3: compute VUS-PR, IndepNDCG, and aVUSi
+├── 3_metric_calculator/          # Module 3: compute VUS-PR, NDCG@k, and aVUSi
 │   └── README.md
 ├── conf/                         # Configuration files
 │   ├── config.yaml               # Main configuration file for the pipeline, user need to copy config.yaml.example and fill in the paths to datasets and results in their local environment
@@ -278,11 +278,11 @@ aVUSi/
 │   ├── settings_six/
 │   │   ├── results.csv                        # Combine of all metrics for all detectors in one file
 │   │   ├── series_information.csv
-│   │   └── new_metrics/                       # Computed measures (VUS-PR, IndepNDCG, aVUSi) for all detectors separately
+│   │   └── new_metrics/                       # Computed measures (VUS-PR, NDCG@k, aVUSi) for all detectors separately
 │   └── smd/
 │       ├── results.csv                        # Combine of all metrics for all detectors in one file
 │       ├── series_information.csv
-│       └── new_metrics/                       # Computed measures (VUS-PR, IndepNDCG, aVUSi) for all detectors separately
+│       └── new_metrics/                       # Computed measures (VUS-PR, NDCG@k, aVUSi) for all detectors separately
 ├── requirements.txt
 └── README.md
 ```
@@ -291,7 +291,7 @@ The three numbered modules form a sequential pipeline:
 
 ```
 1_synthetic_data_generator  →  2_anomaly_detector  →  3_metric_calculator
-       (X, L, DL)               (S, DCM)              (VUS-PR, IndepNDCG, aVUSi)
+       (X, L, DL)               (S, DCM)              (VUS-PR, NDCG@k, aVUSi)
 ```
 
 ---
@@ -337,11 +337,11 @@ plot_demo_data(demo, out_dir="figures/usage_in_readme")
 
 ### 2. Compute metrics
 
-Computes three metrics on the demo data: `VUS-PR` for independent accuracy, `IndepNDCG` for independent interpretability, and `aVUSi` for the combined evaluation. Default hyperparameters are `k = d/2`, `w = 5`, and `M = 50`.
+Computes three metrics on the demo data: `VUS-PR` for independent accuracy, `NDCG@k` for independent interpretability, and `aVUSi` for the combined evaluation. Default hyperparameters are `k = d/2`, `w = 5`, and `M = 50`.
 
-> The `IndepNDCG` and `aVUSi` APIs support sweeping over hyperparameter grids. Results are returned as dictionaries keyed by `(k, w)` or `(k, w, M)`, where each entry contains a `value` field for the metric score and a `computation_time` field. The default hyperparameter combination is selected for display here.
+> The `NDCG@k` and `aVUSi` APIs support sweeping over hyperparameter grids. Results are returned as dictionaries keyed by `(k, w)` or `(k, w, M)`, where each entry contains a `value` field for the metric score and a `computation_time` field. The default hyperparameter combination is selected for display here.
 
-**Output**: VUS-PR, IndepNDCG, and aVUSi scores, each in `[0, 1]`.
+**Output**: VUS-PR, NDCG@k, and aVUSi scores, each in `[0, 1]`.
 
 ```python
 import numpy as np
@@ -361,7 +361,7 @@ M = 50                                  # sensitivity levels
 vus_pr_result = FFVUS(slope=10).score(L, S)
 print(f"VUS-PR    = {vus_pr_result['value']:.4f}")
 
-# IndepNDCG — interpretability (independent of accuracy)
+# NDCG@k — interpretability (independent of accuracy)
 indep_ndcg_metric = IndependentNDCG(
     max_k=k, max_smoothing_window=w,
     k_slide=1, smoothing_window_slide=1,
@@ -371,7 +371,7 @@ indep_ndcg_metric = IndependentNDCG(
 indep_ndcg_results = indep_ndcg_metric.score_for_different_k(
     y_score=S, y_true_multivariate=DL, dimension_contribution=DCM,
 )
-print(f"IndepNDCG = {indep_ndcg_results[(k, w)]['value']:.4f}")
+print(f"NDCG@k = {indep_ndcg_results[(k, w)]['value']:.4f}")
 
 # aVUSi — combined accuracy + interpretability
 avusi_metric = AVUSI(
@@ -413,7 +413,7 @@ The plot shows:
 - **VUSi(m) curve** — the penalized VUS-PR score at each sensitivity level m.
 - **Shaded area** — the area under the VUSi curve, equal to aVUSi, annotated with its value.
 - **VUS-PR line** — a dashed red horizontal reference line with an inline label above it.
-- **IndepNDCG line** — a dashed green horizontal reference line with an inline label above it.
+- **NDCG@k line** — a dashed green horizontal reference line with an inline label above it.
 
 </td><td>
 

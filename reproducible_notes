@@ -108,7 +108,7 @@ STEP 4 — Compute metrics  (Module 3)
 
   Metrics computed:
     VUS-PR      detection accuracy (threshold-independent, range-based)
-    IndepNDCG   interpretability (independent of detection accuracy)
+    NDCG@k      interpretability (independent of detection accuracy)
     aVUSi       combined accuracy + interpretability
 
   Default hyperparameters:  k = d/2,  w = 5,  M = 50

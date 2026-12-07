@@ -20,7 +20,7 @@ Outputs `X`, `L`, and `DL` from this module will be used directly in **2_anomaly
 This module extends **synthsensor** — a synthetic sensor time series generator originally designed for two-dimensional signals — to support the higher-dimensional MTS needed for the aVUSi benchmark. The key extensions are:
 
 - **Higher dimensionality** — scales from 2 to up to `d` sensor dimensions per time series.
-- **Dimension-wise label export** — records which specific dimensions are affected by each injected anomaly, producing the `DL` matrix required by `IndepNDCG` and `aVUSi`.
+- **Dimension-wise label export** — records which specific dimensions are affected by each injected anomaly, producing the `DL` matrix required by `NDCG@k` and `aVUSi`.
 - **Correlated anomaly injection** — injects correlated sequence anomalies into configurable subsets of dimensions, directly producing the ground-truth labels `DL`.
 
 ### Repositories
@@ -67,7 +67,7 @@ Further configuration examples can be found in the [synthsensor generation confi
 | `L` | `(T,)` | Univariate anomaly labels — 1 if any dimension is anomalous at timestamp t |
 | `DL` | `(T, d)` | Dimension-wise anomaly labels — 1 for each dimension that is truly anomalous |
 
-Dimension-wise labels `DL` are essential for computing `IndepNDCG` and `aVUSi`, as they define the ground truth for interpretability evaluation.
+Dimension-wise labels `DL` are essential for computing `NDCG@k` and `aVUSi`, as they define the ground truth for interpretability evaluation.
 
 ---
 

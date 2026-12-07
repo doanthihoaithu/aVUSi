@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os.path
+import sys
 
 import numpy as np
 import matplotlib.pyplot as plt
@@ -8,7 +9,8 @@ import matplotlib.patches as mpatches
 import matplotlib.gridspec as gridspec
 from scipy.ndimage import uniform_filter1d
 
-from metrics.ffvus.ffvus_metrics import FFVUS
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '3_metric_calculator'))
+from metrics.ffvus.ffvus_metrics import FFVUS  # noqa: E402
 
 # ── Output directory ──────────────────────────────────────────────────────────
 CURRENT_DIR = os.path.dirname(__file__)

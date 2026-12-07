@@ -31,7 +31,7 @@ Inputs `S` and `DCM` are produced by **Module 2**. Labels `L` and `DL` are produ
 | Metric | Range | Measures |
 |---|---|---|
 | **VUS-PR** | [0, 1] | Detection accuracy (threshold-independent, range-based) |
-| **IndepNDCG** | [0, 1] | Interpretability (independent of detection accuracy) |
+| **NDCG@k** | [0, 1] | Interpretability (independent of detection accuracy) |
 | **aVUSi** | [0, 1] | Combined accuracy + interpretability |
 
 ---
@@ -100,7 +100,7 @@ from metrics.interpretability_metrics import IndependentNDCG, AVUSI
 # VUS-PR
 vus_pr_result = FFVUS(slope=10).score(L, S)
 
-# IndepNDCG
+# NDCG@k
 indep_ndcg_results = IndependentNDCG(...).score_for_different_k(
     y_score=S, y_true_multivariate=DL, dimension_contribution=DCM
 )
@@ -130,7 +130,7 @@ Reads `S` and `DCM` from `2_anomaly_detector/results/<dataset>/merged_results/<d
 
 ```
 results/<dataset>/new_metrics/<detector>/
-    results.csv        # VUS-PR, IndepNDCG, aVUSi — one row per batch
+    results.csv        # VUS-PR, NDCG@k, aVUSi — one row per batch
     vus_pr_list.csv    # VUSi(m) curve values for each batch
 ```
 

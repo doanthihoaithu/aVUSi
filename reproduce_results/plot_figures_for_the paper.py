@@ -637,7 +637,7 @@ def plot_critical_difference(datasets_data, save_path):
 
     Layout: n_metrics rows × n_datasets cols.
     Each panel shows the CD diagram for one (metric, dataset) combination.
-    Metrics: VUS-PR, IndepNDCG, aVUSi  (the three in visualized_metrics).
+    Metrics: VUS-PR, NDCG@k, aVUSi  (the three in visualized_metrics).
     N = number of test_batch_ids in metric_df (one rank observation per problem).
     """
     NEMENYI_Q = {
@@ -960,13 +960,13 @@ _LINE_STYLE = dict(linewidth=2, markersize=4)
 
 
 def plot_combined_computation_time(datasets_data, parameters, save_path):
-    """Plot avg_ens computation time vs. hyperparameter for VUS-PR, IndepNDCG, aVUSi.
+    """Plot avg_ens computation time vs. hyperparameter for VUS-PR, NDCG@k, aVUSi.
 
     parameters: list of investigated parameters, e.g. ['k', 'w', 'm'].
     Layout: n_datasets rows × n_parameters cols.
     Each panel shows three series:
       - VUS-PR      — always flat (no parameter dependence)
-      - IndepNDCG   — varies with k/w; flat when varying m
+      - NDCG@k   — varies with k/w; flat when varying m
       - aVUSi       — varies with k, w, and m
     Flat series are drawn as dashed horizontal lines.
     """
@@ -1034,7 +1034,7 @@ def plot_combined_computation_time(datasets_data, parameters, save_path):
                            color=_METRIC_STYLE['ffvus']['color'],
                            linewidth=2, linestyle='--')
 
-            # ── IndepNDCG: varying for k/w only ──────────────────────
+            # ── NDCG@k: varying for k/w only ──────────────────────
             if param != 'm' and indep_cols:
                 means = df_avg[indep_cols].mean().values
                 stds  = df_avg[indep_cols].std().values
@@ -1311,7 +1311,7 @@ def plot_compact_computation_time(datasets_data, parameters, save_path):
                            color=_METRIC_STYLE['ffvus']['color'],
                            linewidth=lw, linestyle='--')
 
-            # IndepNDCG varying (k/w rows only)
+            # NDCG@k varying (k/w rows only)
             if param != 'm' and indep_cols:
                 means = df_avg[indep_cols].mean().values
                 stds  = df_avg[indep_cols].std().values
@@ -1394,7 +1394,7 @@ def _scatter_with_trend(ax, x, y, label, color, marker):
 
 
 def plot_time_complexity_vs_series_length(save_path):
-    """Side-by-side figure: VUS-PR, IndepNDCG and aVUSi computation time vs. series length.
+    """Side-by-side figure: VUS-PR, NDCG@k and aVUSi computation time vs. series length.
 
     One column per dataset (Synthetic / SMD), both using avg_ens.
     Each panel plots scatter + linear trend line for all three metrics.
@@ -1459,7 +1459,7 @@ def plot_metrics_for_a_single_time_series(datasetname, time_series_id, save_path
     """Table of all-detector × three-metric scores for one time series.
 
     Rows: detectors (base detectors + avg_ens).
-    Columns: VUS-PR, IndepNDCG, aVUSi at default k/w/M.
+    Columns: VUS-PR, NDCG@k, aVUSi at default k/w/M.
     Best value per column highlighted green; avg_ens row highlighted gold.
     """
     df_full, df_filtered, visualized_metrics, cfg = load_dataset(datasetname)
@@ -1474,7 +1474,7 @@ def plot_metrics_for_a_single_time_series(datasetname, time_series_id, save_path
         return
 
     # Column 0 = Detector name; columns 1-4 = metric values
-    col_labels = ['Detector', 'VUS-\nPR', 'NDCG@k', 'Avg.\n(i.e. AddC)', 'aVUSi']
+    col_labels = ['Detector', 'VUS-PR', 'NDCG@k', 'AddC', 'aVUSi']
     n_metric_cols = len(col_labels) - 1  # 4
 
     # Build value matrix (strings for display, floats for comparison)
@@ -1495,7 +1495,7 @@ def plot_metrics_for_a_single_time_series(datasetname, time_series_id, save_path
             else:
                 str_row.append('—')
                 flt_row.append(float('-inf'))
-        # Avg = mean of VUS-PR (index 0) and IndepNDCG (index 1)
+        # AddC = mean of VUS-PR (index 0) and NDCG@k (index 1)
         v0, v1 = flt_row[0], flt_row[1]
         if v0 != float('-inf') and v1 != float('-inf'):
             avg_val = (v0 + v1) / 2
@@ -1504,7 +1504,7 @@ def plot_metrics_for_a_single_time_series(datasetname, time_series_id, save_path
         else:
             str_row.append('—')
             flt_row.append(float('-inf'))
-        # Reorder to: VUS-PR, IndepNDCG, Avg, aVUSi; prepend detector name
+        # Reorder to: VUS-PR, NDCG@k, AddC, aVUSi; prepend detector name
         str_row = [str_row[0], str_row[1], str_row[3], str_row[2]]
         flt_row = [flt_row[0], flt_row[1], flt_row[3], flt_row[2]]
         cell_vals.append([alg_rename_map.get(alg, alg)] + str_row)
@@ -1523,10 +1523,6 @@ def plot_metrics_for_a_single_time_series(datasetname, time_series_id, save_path
     tbl.set_fontsize(10)
     tbl.scale(1.0, 1.4)
 
-    # Double the header row height to fit two-line labels
-    data_h = tbl[1, 0].get_height()
-    for col_idx in range(len(col_labels)):
-        tbl[0, col_idx].set_height(data_h * 1.5)
 
     # Style header row
     for col_idx in range(len(col_labels)):

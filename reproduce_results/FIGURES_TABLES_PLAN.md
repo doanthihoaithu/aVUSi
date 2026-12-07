@@ -30,19 +30,19 @@ Hand-assembled composites (draw.io: Fig. 1, Fig. 2) are accepted if (a) the `.dr
 | ID | Manuscript item | Panels | Code today | Status | Action (phase) |
 |---|---|---|---|---|---|
 | F1 | Fig. 1 motivating example (`avusi-motivation.pdf`, draw.io) | composite | no `.drawio` source | ❌ | track `.drawio` source (P5) |
-| F1a | (a) MTS example, 10 dims with DL, "Spike"/"Drift" call-outs | 1 | old notebook `MuMSAD_interpretability/4-MuMSAD-Demo/paper_demo/figures.ipynb` cells 14–15 (batch 876, plotly/mpl) | ❌ | port to script for batch 999 (P2/P4) |
-| F1b | (b) GT + S/I sequences of DAE, RBF, TranAD | 1 | same notebook cells 15–18 (`*_zoom_in_with_ps`) | ❌ | port to script (P2/P4) |
-| F1c | (c) evaluation-measures table (VUS-PR, Indep NDCG, Avg/AddC, aVUSi, Worst/Top-1/Top-2 colouring) | 1 | `plot_figures_for_the paper.py` → `metrics_for_time_series_<id>_in_<ds>.png` (table rendering) | ⚠️ | verify numbers/colours, export PDF (P1) |
+| F1a | (a) MTS example, 10 dims with DL | 1 | `plot_motivating_example.py` (ported from MuMSAD paper_demo `plot_batch_df_and_detector_scores`; (a) and (b) are one image) | ✅ | re-embed in draw.io (P5) |
+| F1b | (b) GT + S/I sequences of DAE, RBF, TranAD | 1 | `plot_motivating_example.py` (same image as F1a) | ✅ | re-embed in draw.io (P5) |
+| F1c | (c) measure table (VUS-PR, NDCG@k, AddC, aVUSi; Worst/Top-1/Top-2) | 1 | `plot_metrics_for_a_single_time_series()`; numbers match, header now uses manuscript notation (NDCG@k, AddC) | ✅ | re-embed in draw.io (P5) |
 | F2 | Fig. 2 aVUSi pipeline (`avusi_smoothing_optional.pdf`, draw.io) + Alg. 1 | composite | no `.drawio` source | ❌ | track `.drawio` source (P5) |
-| F2a | L / S / I, PS^m (m = 0, 0.5, 1) and VUSi curve plot inside Fig. 2 | 1 | `plot_figures_for_avusi_pipeline.py` → `avusi_illustration.pdf` | ⚠️ | confirm it is the embedded plot (P1) |
+| F2a | L / S / I, PS^m and VUSi curve inside Fig. 2 | 1 | `plot_figures_for_avusi_pipeline.py` → `avusi_illustration.png`, pixel-identical to the embedded image | ✅ | none |
 | F3 | Fig. 3 DCM heatmaps (w = 0, 2, 5, 10) + NDCG@2, RBF, batch 999, t ∈ [3500, 4000] | 4 × 2 | `plot_dcm_heatmap.py` (ported from MuMSAD `plot_smoothing_dcm.py`), inputs in `settings_six_data/synthetic_batch_999/` | ✅ | manuscript switched to the generated PDF |
-| F4 | Fig. 4 synthetic scenarios | 1 | `plot_synthetic_scenarios.py` | ✅ | switch manuscript to regenerated PDF (P6) |
+| F4 | Fig. 4 synthetic scenarios | 1 | `plot_synthetic_scenarios.py` | ✅ | manuscript switched to the generated PDF |
 | F5 | Fig. 5 VUSi curves DAE / TranAD / RBF, batch 999 | 3 | `plot_vusi_curve()` → `vusi_curve_for_time_series_<id>_in_<ds>.png` | ⚠️ | output name + PDF (P1) |
 | F6 | Fig. 6 average rankings, Synthetic / SMD / ASD | 3 | `plot_combined_average_ranking()` | ✅ | manuscript switched to the generated PDF |
 | F7 | Fig. 7 Kendall τ between detector rankings by VUS-PR / NDCG@k / aVUSi, 3 datasets | 3 + colour bar | `plot_kendall_tau_heatmap()` (ported from MuMSAD; τ per series between detector rankings, averaged) | ✅ | manuscript switched to the generated PDF |
 | F8 | Fig. 8 aVUSi sensitivity to k (top) and M (bottom), 3 datasets | 2 × 3 | `plot_avusi_sensitivity_horizontal()` | ✅ | manuscript switched to the generated PDF |
 | F9 | Fig. 9 computation time vs k (log) and M (linear), 3 datasets | 2 × 3 | `plot_computation_time_horizontal()` | ✅ | manuscript switched to the generated PDF |
-| F10 | Fig. 10 (App.) synthetic data example, sensors 1–2 with anomaly types | 2 | none; ggplot style, 96 dpi → likely from the R package `synthsensor` | ❌ | script in R or Python (P4) |
+| F10 | Fig. 10 (App.) synthetic data example, sensors 1–2 with anomaly types | 2 | screenshot of the synthsensor Shiny app (`R/app_synth.R`); parameters/seed unknown | ❌ | left as is (authors' decision) |
 | T1 | Table 1 accuracy-measure overview | — | literature table | — | none |
 | A1 | Alg. 1 pseudocode | — | — | — | none |
 | T2 | Table 2 dataset summary (#series, #dims, avg length, AL, AR) | — | none (`series_information.csv` exists for Synthetic, SMD) | ❌ | write (P4); ASD (P3) |

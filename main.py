@@ -177,7 +177,7 @@ def plot_demo_data(data: dict, out_dir=None) -> None:
 def plot_vusi_curve(avusi_results: dict, k: int, w: int, M: int, vus_pr: float, indep_ndcg: float, out_dir=None) -> None:
     """
     Plot the VUSi(m) curve, shade the area under it (= aVUSi), and draw VUS-PR
-    and IndepNDCG as horizontal reference lines.
+    and NDCG@k as horizontal reference lines.
 
     Args:
         avusi_results: dict returned by AVUSI.score_for_different_k().
@@ -185,7 +185,7 @@ def plot_vusi_curve(avusi_results: dict, k: int, w: int, M: int, vus_pr: float, 
         w: smoothing window used when computing the results.
         M: number of sensitivity levels used when computing the results.
         vus_pr: VUS-PR score — plotted as a horizontal reference line.
-        indep_ndcg: IndepNDCG score — plotted as a horizontal reference line.
+        indep_ndcg: NDCG@k score — plotted as a horizontal reference line.
     """
     m_levels = np.asarray(avusi_results[f"n_interpretability_sensitivity_levels_{M}_M_list"])
     vusi_values = np.asarray(avusi_results[(k, w, M)]["vus_pr_list"])
@@ -215,11 +215,11 @@ def plot_vusi_curve(avusi_results: dict, k: int, w: int, M: int, vus_pr: float, 
         fontsize=10, color="tomato", fontweight="bold",
     )
 
-    # IndepNDCG horizontal reference line with inline label above
+    # NDCG@k horizontal reference line with inline label above
     ax.axhline(indep_ndcg, color="seagreen", linewidth=1.5, linestyle="--",
-               label=f"IndepNDCG = {indep_ndcg:.4f}")
+               label=f"NDCG@k = {indep_ndcg:.4f}")
     ax.text(
-        m_levels[-1], indep_ndcg, f"IndepNDCG = {indep_ndcg:.4f}",
+        m_levels[-1], indep_ndcg, f"NDCG@k = {indep_ndcg:.4f}",
         ha="right", va="bottom",
         fontsize=10, color="seagreen", fontweight="bold",
     )
@@ -259,7 +259,7 @@ if __name__ == '__main__':
     #Visualize generated demo data
     plot_demo_data(demo, out_dir)
 
-    #Start computing quality measures: VUS-PR (independent accuracy), IndepNDCG (independent interpretability), aVUSi (combined)
+    #Start computing quality measures: VUS-PR (independent accuracy), NDCG@k (independent interpretability), aVUSi (combined)
     X= demo["X"].astype(np.float64)
     S = demo["S"].astype(np.float64)
     L = demo["L"].astype(np.float64)
@@ -275,7 +275,7 @@ if __name__ == '__main__':
     vus_pr_result = vus_pr_metric.score(L, S)
     print(f"\nVUS-PR   = {vus_pr_result['value']:.4f}")
 
-    # IndepNDCG (interpretability), fixed k=5, w=10
+    # NDCG@k (interpretability), fixed k=5, w=10
     indep_ndcg_metric = IndependentNDCG(
         max_k=5,
         max_smoothing_window=10,
@@ -292,7 +292,7 @@ if __name__ == '__main__':
         dimension_contribution=DCM,
     )
     indep_ndcg_value = indep_ndcg_results[(default_k, default_smoothing_window_w)]["value"]
-    print(f"IndepNDCG = {indep_ndcg_value:.4f}")
+    print(f"NDCG@k = {indep_ndcg_value:.4f}")
 
     # aVUSi (combined), fixed k=5, w=10, M=50
     avusi_metric = AVUSI(
