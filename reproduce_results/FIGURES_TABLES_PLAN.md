@@ -38,10 +38,10 @@ Hand-assembled composites (draw.io: Fig. 1, Fig. 2) are accepted if (a) the `.dr
 | F3 | Fig. 3 DCM heatmaps (w = 0, 2, 5, 10) + NDCG@2, RBF, batch 999, t ∈ [3500, 4000] | 4 × 2 | `plot_dcm_heatmap.py` (ported from MuMSAD `plot_smoothing_dcm.py`), inputs in `settings_six_data/synthetic_batch_999/` | ✅ | manuscript switched to the generated PDF |
 | F4 | Fig. 4 synthetic scenarios | 1 | `plot_synthetic_scenarios.py` | ✅ | switch manuscript to regenerated PDF (P6) |
 | F5 | Fig. 5 VUSi curves DAE / TranAD / RBF, batch 999 | 3 | `plot_vusi_curve()` → `vusi_curve_for_time_series_<id>_in_<ds>.png` | ⚠️ | output name + PDF (P1) |
-| F6 | Fig. 6 average rankings, Synthetic / SMD / ASD | 3 | `plot_combined_average_ranking()`; `DATASET_NAMES` lacks ASD | ⚠️ | `_vus` variant (P1), ASD (P3) |
-| F7 | Fig. 7 Kendall τ between VUS-PR / NDCG@k / aVUSi, 3 datasets | 3 + colour bar | none | ❌ | recover (P2) or write (P4); ASD (P3) |
-| F8 | Fig. 8 aVUSi sensitivity to k (top) and M (bottom), 3 datasets | 2 × 3 | `plot_combined_hyper_parameter_sensitivity()` (all metrics, k/w/M) | ⚠️ | "only aVUSi, horizontal, k-m" variant (P1), ASD (P3) |
-| F9 | Fig. 9 computation time vs k (log) and M (linear), 3 datasets | 2 × 3 | `plot_combined_computation_time()` | ⚠️ | "horizontal, k-m" variant (P1), ASD (P3) |
+| F6 | Fig. 6 average rankings, Synthetic / SMD / ASD | 3 | `plot_combined_average_ranking()` | ✅ | manuscript switched to the generated PDF |
+| F7 | Fig. 7 Kendall τ between detector rankings by VUS-PR / NDCG@k / aVUSi, 3 datasets | 3 + colour bar | `plot_kendall_tau_heatmap()` (ported from MuMSAD; τ per series between detector rankings, averaged) | ✅ | manuscript switched to the generated PDF |
+| F8 | Fig. 8 aVUSi sensitivity to k (top) and M (bottom), 3 datasets | 2 × 3 | `plot_avusi_sensitivity_horizontal()` | ✅ | manuscript switched to the generated PDF |
+| F9 | Fig. 9 computation time vs k (log) and M (linear), 3 datasets | 2 × 3 | `plot_computation_time_horizontal()` | ✅ | manuscript switched to the generated PDF |
 | F10 | Fig. 10 (App.) synthetic data example, sensors 1–2 with anomaly types | 2 | none; ggplot style, 96 dpi → likely from the R package `synthsensor` | ❌ | script in R or Python (P4) |
 | T1 | Table 1 accuracy-measure overview | — | literature table | — | none |
 | A1 | Alg. 1 pseudocode | — | — | — | none |

@@ -14,6 +14,8 @@ datasets:
     n_sensors: 10
   smd:
     n_sensors: 38
+  asd:
+    n_sensors: 19
 
 demo_config:
   dataset: settings_six
@@ -63,6 +65,21 @@ parameter_sensitivity_analysis:
       fix_smoothing_window: True
       fix_n_interpretability_sensitivity_levels: False
       default_selected_k: 10
+      default_selected_smoothing_window: 10
+      default_selected_n_interpretability_sensitivity_levels: 50
+      vus_slope: 64
+      vus_n_thresholds: 250
+    asd:
+      max_k: ${datasets.asd.n_sensors}
+      max_smoothing_window: 10
+      max_n_interpretability_sensitivity_levels: 50
+      k_slide: 1
+      smoothing_window_slide: 1
+      n_interpretability_sensitivity_levels_slide: 10
+      fix_k: True
+      fix_smoothing_window: True
+      fix_n_interpretability_sensitivity_levels: True
+      default_selected_k: 5
       default_selected_smoothing_window: 10
       default_selected_n_interpretability_sensitivity_levels: 50
       vus_slope: 64

@@ -15,6 +15,7 @@ import seaborn as sns
 from matplotlib.ticker import FormatStrFormatter
 from omegaconf import OmegaConf
 from scipy.interpolate import make_interp_spline
+from scipy.stats import kendalltau
 
 # ── Output directory ──────────────────────────────────────────────────────────
 CURRENT_DIR = os.path.dirname(__file__)
@@ -547,7 +548,7 @@ def plot_combined_average_ranking(datasets_data, save_path):
     xlabel_y = ax_y0 - 0.06
     legend_y = ax_y0 - 0.1
     fig.text(0.5, xlabel_y, 'Average Ranking', ha='center', va='top', fontsize=15)
-    fig.legend(handles=handles, loc='upper right', bbox_to_anchor=(1.0, legend_y),
+    fig.legend(handles=handles, loc='upper center', bbox_to_anchor=(0.5, legend_y),
                ncol=len(handles)//2+1, frameon=True, fontsize=13, columnspacing=0.8)
     fig.savefig(save_path, dpi=300, bbox_inches='tight')
     print(f'Saved: {save_path}')
@@ -704,6 +705,75 @@ def plot_critical_difference(datasets_data, save_path):
     print(f'Saved: {save_path}')
     # plt.close(fig)
     return fig
+
+
+# ── Kendall's tau between the detector rankings of two measures ──────────────
+def plot_kendall_tau_heatmap(datasets_data, save_path):
+    """Pairwise Kendall's tau between VUS-PR, NDCG@k and aVUSi, one heatmap per dataset.
+
+    For each series, the 11 algorithms (10 detectors + AvgEns) are ranked by each measure; tau is
+    computed between the two rankings and averaged over all series. High tau: the two measures rank
+    detectors the same way. Ported from MuMSAD_interpretability's plot_kendall_tau_heatmap
+    (base_acc='vus').
+    """
+    all_algs = list(based_detector_map.keys()) + ['avg_ens']
+    n_datasets = len(datasets_data)
+    fig_width = 6.5  # single-column paper width
+    subplot_size = fig_width / n_datasets
+    fig, axes = plt.subplots(1, n_datasets, figsize=(fig_width, subplot_size + 0.45), squeeze=False)
+
+    for col_idx, (dataset_name, (df_full, df_filtered, visualized_metrics, cfg)) in enumerate(datasets_data.items()):
+        ax = axes[0][col_idx]
+        cache_dir = f'{dataset_name}_data'
+        cache_path = os.path.join(cache_dir, 'metric_matrix.csv')
+        if os.path.exists(cache_path):
+            metric_df = pd.read_csv(cache_path, index_col=0)
+        else:
+            metric_df = _reconstruct_metric_matrix(df_filtered, visualized_metrics, cfg)
+            os.makedirs(cache_dir, exist_ok=True)
+            metric_df.to_csv(cache_path)
+
+        ranking_dfs = {}
+        for metric in visualized_metrics:
+            cols = metric_df.columns[metric_df.columns.str.startswith(metric + '/')]
+            ranking_df = metric_df[cols].rank(axis=1, method='average', ascending=False)
+            ranking_df.columns = [c.split('/')[-1] for c in ranking_df.columns]
+            ranking_dfs[metric] = ranking_df
+
+        n = len(visualized_metrics)
+        tau_matrix = np.eye(n)
+        for i in range(n):
+            for j in range(i + 1, n):
+                df_i, df_j = ranking_dfs[visualized_metrics[i]], ranking_dfs[visualized_metrics[j]]
+                common_algs = [a for a in all_algs if a in df_i.columns and a in df_j.columns]
+                taus = []
+                for test_batch_id in df_i.index.intersection(df_j.index):
+                    tau, _ = kendalltau(df_i.loc[test_batch_id, common_algs].values,
+                                        df_j.loc[test_batch_id, common_algs].values)
+                    if not np.isnan(tau):
+                        taus.append(tau)
+                tau_matrix[i, j] = tau_matrix[j, i] = float(np.mean(taus)) if taus else np.nan
+
+        labels = [_format_metric_label(metric_name_map.get(m, m)) for m in visualized_metrics]
+        sns.heatmap(tau_matrix, ax=ax, annot=True, fmt='.2f', cmap='RdBu_r', vmin=-1, vmax=1,
+                    xticklabels=labels, yticklabels=labels, cbar=False, square=True,
+                    annot_kws={'fontsize': FONT_SIZE - 4})
+        ax.set_title(DATASET_DISPLAY_NAMES[dataset_name], fontsize=FONT_SIZE, fontweight='bold')
+        ax.tick_params(axis='x', rotation=45, labelsize=FONT_SIZE - 4)
+        ax.tick_params(axis='y', rotation=0, labelsize=FONT_SIZE - 4)
+        plt.setp(ax.get_xticklabels(), ha='right', rotation_mode='anchor')
+
+    # one shared horizontal colorbar below the panels
+    sm = plt.cm.ScalarMappable(cmap='RdBu_r', norm=plt.Normalize(vmin=-1, vmax=1))
+    sm.set_array([])
+    fig.tight_layout(rect=[0, 0.10, 1, 1])
+    cbar = fig.colorbar(sm, cax=fig.add_axes([0.15, 0.04, 0.7, 0.045]), orientation='horizontal')
+    cbar.ax.tick_params(labelsize=FONT_SIZE - 1)
+    fig.savefig(save_path, dpi=300, bbox_inches='tight')
+    print(f'Saved: {save_path}')
+    plt.close(fig)
+    return fig
+
 
 # ── Figure 4: Combined hyper-parameter sensitivity (2 rows × N cols) ─────────
 def _build_sensitivity_panels(hyper_parameters):
@@ -1704,6 +1774,12 @@ if __name__ == '__main__':
     plot_combined_average_ranking(
         datasets_data,
         save_path=build_figure_path('combined_average_ranking_plot', datasets=ds),
+    )
+
+    # Fig. 7: Kendall's tau between the detector rankings of VUS-PR, NDCG@k and aVUSi
+    plot_kendall_tau_heatmap(
+        datasets_data,
+        save_path=build_figure_path('combined_kendall_tau_heatmap', datasets=ds),
     )
 
     # Fig. 8: aVUSi sensitivity to k (top row) and M (bottom row)
