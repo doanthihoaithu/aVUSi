@@ -35,7 +35,7 @@ Hand-assembled composites (draw.io: Fig. 1, Fig. 2) are accepted if (a) the `.dr
 | F1c | (c) evaluation-measures table (VUS-PR, Indep NDCG, Avg/AddC, aVUSi, Worst/Top-1/Top-2 colouring) | 1 | `plot_figures_for_the paper.py` → `metrics_for_time_series_<id>_in_<ds>.png` (table rendering) | ⚠️ | verify numbers/colours, export PDF (P1) |
 | F2 | Fig. 2 aVUSi pipeline (`avusi_smoothing_optional.pdf`, draw.io) + Alg. 1 | composite | no `.drawio` source | ❌ | track `.drawio` source (P5) |
 | F2a | L / S / I, PS^m (m = 0, 0.5, 1) and VUSi curve plot inside Fig. 2 | 1 | `plot_figures_for_avusi_pipeline.py` → `avusi_illustration.pdf` | ⚠️ | confirm it is the embedded plot (P1) |
-| F3 | Fig. 3 DCM heatmaps (w = 0, 2, 5, 10) + NDCG@2, RBF, batch 999, t ∈ [3500, 4000] | 4 × 2 | none | ❌ | recover (P2) or write (P4); needs per-series data (P0) |
+| F3 | Fig. 3 DCM heatmaps (w = 0, 2, 5, 10) + NDCG@2, RBF, batch 999, t ∈ [3500, 4000] | 4 × 2 | `plot_dcm_heatmap.py` (ported from MuMSAD `plot_smoothing_dcm.py`), inputs in `settings_six_data/synthetic_batch_999/` | ✅ | manuscript switched to the generated PDF |
 | F4 | Fig. 4 synthetic scenarios | 1 | `plot_synthetic_scenarios.py` | ✅ | switch manuscript to regenerated PDF (P6) |
 | F5 | Fig. 5 VUSi curves DAE / TranAD / RBF, batch 999 | 3 | `plot_vusi_curve()` → `vusi_curve_for_time_series_<id>_in_<ds>.png` | ⚠️ | output name + PDF (P1) |
 | F6 | Fig. 6 average rankings, Synthetic / SMD / ASD | 3 | `plot_combined_average_ranking()`; `DATASET_NAMES` lacks ASD | ⚠️ | `_vus` variant (P1), ASD (P3) |
