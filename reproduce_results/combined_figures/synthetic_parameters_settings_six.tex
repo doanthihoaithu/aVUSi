@@ -1,0 +1,46 @@
+\begin{table}[!tbp]
+\centering
+\caption{Parameter settings for synthetic dataset generation.}
+\label{tab:parameters_synthetic}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{|l|l|}
+\hline
+\textbf{Parameter name}  & \textbf{Value / Range} \\
+\hline
+\multicolumn{2}{|l|}{\textit{Series}} \\
+\hline
+Number of generated test series & 1,000 \\
+Number of time steps $n_t$ & $[5000,\;8000]$ \\
+Number of dimensions & 10 (3 AR(1), 5 sine, 2 Poisson MA) \\
+Buffer size $n_\text{buffer}$ & 100 \\
+\hline
+\multicolumn{2}{|l|}{\textit{Signal}} \\
+\hline
+AR(1) autocorrelation & 0.99 \\
+AR(1) correlation between dimensions & 0.9, 0.8, 0.5 \\
+Sine period (time steps) & 200 / 400 (2 / 3 dims) \\
+Sine amplitude & 5 / 10 \\
+Poisson rate $\lambda$ / moving-average window & 5 / 100 \\
+\hline
+\multicolumn{2}{|l|}{\textit{Sensor noise}} \\
+\hline
+Noise mean & AR(1): 5; sine: 5 / 10; Poisson MA: 5 \\
+Noise std.\ dev. & AR(1): 0.1; sine: 0.5 / 1; Poisson MA: 0.1 \\
+Noise correlation within a correlated group & 0.1 \\
+\hline
+\multicolumn{2}{|l|}{\textit{Anomalies}} \\
+\hline
+Anomalies per injected pattern & 3 \\
+Spike duration & $[1,\;10]$ \\
+Spike amplitude (fraction of noise mean) & AR(1): $[2,\;3]$; sine: $[0.2,\;1.5]$ / $[0.2,\;1]$; Poisson MA: $[0.3,\;0.5]$ \\
+Drift duration & $[50,\;150]$ \\
+Drift slope & AR(1): $\pm[8,\;10]$; sine: $\pm[3,\;4]$; Poisson MA: $\pm[1.5,\;2]$ \\
+Anomaly onset time & $[n_\text{buffer},\; n_t - n_\text{buffer}]$ \\
+\hline
+\end{tabular}
+}
+
+\vspace{0.5em}
+\footnotesize
+$[min,\;max]$ indicates that parameters are drawn uniformly within the given limits; $\pm[min,\;max]$ indicates a random sign with a magnitude drawn uniformly within the limits. Each series receives one injection plan: independent spikes and/or drifts on one or two dimensions, correlated spikes and/or drifts on a group of correlated dimensions, or a combination of both. The term "signal" indicates the true signal, before sensor noise and anomalies are added.
+\end{table}

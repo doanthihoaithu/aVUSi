@@ -45,9 +45,9 @@ Hand-assembled composites (draw.io: Fig. 1, Fig. 2) are accepted if (a) the `.dr
 | F10 | Fig. 10 (App.) synthetic data example, sensors 1–2 with anomaly types | 2 | screenshot of the synthsensor Shiny app (`R/app_synth.R`); parameters/seed unknown | ❌ | left as is (authors' decision) |
 | T1 | Table 1 accuracy-measure overview | — | literature table | — | none |
 | A1 | Alg. 1 pseudocode | — | — | — | none |
-| T2 | Table 2 dataset summary (#series, #dims, avg length, AL, AR) | — | none (`series_information.csv` exists for Synthetic, SMD) | ❌ | write (P4); ASD (P3) |
-| T3 | Table 3 scenario metrics | — | `plot_synthetic_scenarios.py`, all cells match | ✅ | switch manuscript to generated `.tex` (P6) |
-| TA | Appendix table: synthetic generation parameters | — | values live in the external synthsensor fork | ⚠️ | track the generator config; script writes the table (P4) |
+| T2 | Table 2 dataset summary (#series, #dims, avg length, AL, AR) | — | `make_dataset_summary_table.py` (from `results/*/series_information.csv`; lengths rounded to integers, AR to 2 decimals) | ✅ | manuscript `\input`s the generated table |
+| T3 | Table 3 scenario metrics | — | `plot_synthetic_scenarios.py`, all cells match | ✅ | manuscript uses the generated `.tex` |
+| TA | Appendix table: synthetic generation parameters | — | `make_synthetic_parameters_table.py` (from `1_synthetic_data_generator/config/settings_six.yaml` + generator constants) | ✅ | manuscript `\input`s the generated table; values corrected to the settings_six config |
 
 Totals: 10 figures = 12 plot items (F1a–c, F2a, F3–F10) with 36 sub-plots, plus 2 draw.io sources (F1, F2);
 3 data tables (T2, T3, TA). Done: F4, T3. Partial: F1c, F2a, F5, F6, F8, F9, TA. Missing: F1a, F1b, F3, F7,
