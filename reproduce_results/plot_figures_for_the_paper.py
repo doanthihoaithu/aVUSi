@@ -9,6 +9,7 @@ import re
 
 import matplotlib.lines as mlines
 import matplotlib.pyplot as plt
+import manuscript_sync  # noqa: E402,F401  (mirrors every saved figure into the manuscript project)
 import numpy as np
 import pandas as pd
 import seaborn as sns

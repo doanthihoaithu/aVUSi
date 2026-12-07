@@ -5,8 +5,8 @@ Regenerate every figure and table of the manuscript into reproduce_results/combi
     python reproduce_results/make_all.py --only fig3 tables
 
 Scripts run with SOURCE_DATE_EPOCH=0, so matplotlib writes PDFs without a changing creation date
-and a re-run produces byte-identical files. Afterwards, check_manuscript.py compares the outputs
-with the files the manuscript includes.
+and a re-run produces byte-identical files. Each output is also copied into the manuscript project
+(aVUSi_overleaf/) by manuscript_sync.py; check_manuscript.py then confirms the manuscript uses them.
 """
 import argparse
 import os

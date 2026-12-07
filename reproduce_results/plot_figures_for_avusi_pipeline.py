@@ -5,6 +5,7 @@ import sys
 
 import numpy as np
 import matplotlib.pyplot as plt
+import manuscript_sync  # noqa: E402,F401  (mirrors every saved figure into the manuscript project)
 import matplotlib.patches as mpatches
 import matplotlib.gridspec as gridspec
 from scipy.ndimage import uniform_filter1d

@@ -15,6 +15,8 @@ import os
 import pandas as pd
 from omegaconf import OmegaConf
 
+from manuscript_sync import mirror
+
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_DIR = os.path.dirname(CURRENT_DIR)
 OUTPUT_DIR = os.path.join(CURRENT_DIR, 'combined_figures')
@@ -75,3 +77,4 @@ if __name__ == '__main__':
     with open(out, 'w') as f:
         f.write(to_latex(rows))
     print(f'Saved: {out}')
+    mirror(out)

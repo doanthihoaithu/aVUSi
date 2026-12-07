@@ -44,9 +44,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('manuscript', nargs='?', default=DEFAULT_MANUSCRIPT)
     parser.add_argument('--sync', action='store_true', help='copy generated files over differing manuscript files')
+    parser.add_argument('--root', help='directory include paths are relative to (default: the project root, '
+                                       'i.e. the parent of icde_format/ etc., as on Overleaf)')
     args = parser.parse_args()
 
-    root = os.path.dirname(os.path.abspath(args.manuscript))
+    root = args.root or os.path.dirname(os.path.abspath(args.manuscript))
+    if not args.root and os.path.basename(root).endswith('_format'):
+        root = os.path.dirname(root)  # e.g. icde_format/main_icde.tex is compiled from the project root
     counts, problems = {}, False
     for rel in included_files(args.manuscript):
         target = os.path.join(root, rel)

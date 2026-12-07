@@ -15,6 +15,8 @@ import os
 
 from omegaconf import OmegaConf
 
+from manuscript_sync import mirror
+
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_DIR = os.path.dirname(CURRENT_DIR)
 CONFIG_PATH = os.path.join(REPO_DIR, '1_synthetic_data_generator', 'config', 'settings_six.yaml')
@@ -142,3 +144,4 @@ if __name__ == '__main__':
     with open(out, 'w') as f:
         f.write(to_latex(rows))
     print(f'Saved: {out}')
+    mirror(out)

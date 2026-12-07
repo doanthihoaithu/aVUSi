@@ -37,6 +37,7 @@ import numpy as np
 import pandas as pd
 import torch
 import matplotlib.pyplot as plt
+import manuscript_sync  # noqa: E402,F401  (mirrors every saved figure into the manuscript project)
 import matplotlib.gridspec as gridspec
 
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -187,6 +188,7 @@ def write_metrics_table(metrics: pd.DataFrame, path: str) -> None:
             lines.append('\\hline')
     with open(path, 'w') as f:
         f.write(header + '\n'.join(lines) + '\n' + footer)
+    manuscript_sync.mirror(path)
 
 
 # ── Fig. 4 ────────────────────────────────────────────────────────────────────

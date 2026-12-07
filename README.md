@@ -270,6 +270,7 @@ aVUSi/
 ├── reproduce_results/            # Scripts that regenerate every figure and table of the paper
 │   ├── make_all.py                            # Run all scripts below
 │   ├── check_manuscript.py                    # Compare the manuscript's figures/tables with the outputs (--sync copies them)
+│   ├── manuscript_sync.py                     # Copies every exported figure/table into aVUSi_overleaf/
 │   ├── plot_motivating_example.py             # Fig. 1 (a)+(b): MTS and S/I sequences of DAE, RBF, TranAD
 │   ├── plot_figures_for_avusi_pipeline.py     # Fig. 2: plot inside the aVUSi pipeline diagram
 │   ├── plot_dcm_heatmap.py                    # Fig. 3: DCM heatmaps and per-timestamp NDCG@k
@@ -444,6 +445,11 @@ python reproduce_results/make_all.py --only fig3     # a single script (keys: fi
 Output file names record the configuration they were produced with, e.g.
 `combined_computation_time_scalability_horizontal_params-k-m_datasets-settings_six-smd-asd.pdf`.
 Scripts run with `SOURCE_DATE_EPOCH=0`, so a re-run gives byte-identical PDFs.
+
+Every exported file is also copied into the manuscript (Overleaf) project at `aVUSi_overleaf/`
+(see [`manuscript_sync.py`](reproduce_results/manuscript_sync.py)): to the exact path a manuscript
+includes it from, or to `figures/` / `tables/` if no manuscript uses it yet. Set
+`AVUSI_MANUSCRIPT_DIR` to point elsewhere, or to an empty string to turn this off.
 
 To check that a manuscript uses exactly these outputs:
 
