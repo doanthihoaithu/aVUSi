@@ -4,7 +4,7 @@ Fig. 1 (a) + (b) of the manuscript, the motivating example on synthetic_batch_99
   (b) the univariate ground truth GT, then for each detector its anomaly score sequence S (red)
       and interpretability score sequence I (green; per-timestamp NDCG@k of the smoothed DCM).
 Panel (c), the measure table, is plot_metrics_for_a_single_time_series() in
-"plot_figures_for_the paper.py". The three panels are assembled in draw.io (avusi-motivation.pdf).
+"plot_figures_for_the_paper.py". The three panels are assembled in draw.io (avusi-motivation.pdf).
 
 Ported from MuMSAD_interpretability/4-MuMSAD-Demo/paper_demo/plot_figures_for_the paper.py
 (plot_batch_df_and_detector_scores). Unlike the original, the MTS and labels are read without a

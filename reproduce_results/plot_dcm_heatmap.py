@@ -41,7 +41,7 @@ FONT_SIZE = 14
 
 
 def build_figure_path(base_name, ext='pdf', **config_parts):
-    """Same naming convention as plot_figures_for_the paper.py: base_key-v1-v2_key-v.pdf"""
+    """Same naming convention as plot_figures_for_the_paper.py: base_key-v1-v2_key-v.pdf"""
     parts = [base_name]
     for key, value in config_parts.items():
         values = value if isinstance(value, (list, tuple)) else [value]

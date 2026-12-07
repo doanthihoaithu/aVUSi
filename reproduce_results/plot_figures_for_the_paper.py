@@ -18,21 +18,26 @@ from scipy.interpolate import make_interp_spline
 from scipy.stats import kendalltau
 
 # ── Output directory ──────────────────────────────────────────────────────────
-CURRENT_DIR = os.path.dirname(__file__)
+CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
+REPO_DIR = os.path.dirname(CURRENT_DIR)
 OUTPUT_DIR = os.path.join(CURRENT_DIR, 'combined_figures')
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 # ── Config ────────────────────────────────────────────────────────────────────
-config = OmegaConf.load('../conf/config.yaml')
+# conf/config.yaml is git-ignored; fall back to the tracked example so a fresh clone runs as is
+_config_path = os.path.join(REPO_DIR, 'conf', 'config.yaml')
+if not os.path.exists(_config_path):
+    _config_path += '.example'
+config = OmegaConf.load(_config_path)
 
 # Datasets shown in the combined figures, in manuscript order. A dataset is used only when its
 # results file exists and conf/config.yaml has a parameter_sensitivity_analysis entry for it
 # (ASD is skipped until results/asd/ is copied from the cluster).
 CANDIDATE_DATASET_NAMES = ['settings_six', 'smd', 'asd']
 DATASET_DISPLAY_NAMES = {'settings_six': 'Synthetic', 'smd': 'SMD', 'asd': 'ASD'}
-RESULTS_PATHS = {ds: f'../results/{ds}/results.csv' for ds in CANDIDATE_DATASET_NAMES}
-SERIES_INFO_PATHS = {ds: f'../results/{ds}/series_information.csv' for ds in CANDIDATE_DATASET_NAMES}
-VUSI_CURVE_DATA_PATHS = {ds: f'../results/{ds}/new_metrics' for ds in CANDIDATE_DATASET_NAMES}
+RESULTS_PATHS = {ds: os.path.join(REPO_DIR, 'results', ds, 'results.csv') for ds in CANDIDATE_DATASET_NAMES}
+SERIES_INFO_PATHS = {ds: os.path.join(REPO_DIR, 'results', ds, 'series_information.csv') for ds in CANDIDATE_DATASET_NAMES}
+VUSI_CURVE_DATA_PATHS = {ds: os.path.join(REPO_DIR, 'results', ds, 'new_metrics') for ds in CANDIDATE_DATASET_NAMES}
 
 
 def _dataset_available(dataset_name):
@@ -482,11 +487,11 @@ def plot_combined_average_ranking(datasets_data, save_path):
     )
 
     for col_idx, (dataset_name, (df_full, df_filtered, visualized_metrics, cfg)) in enumerate(datasets_data.items()):
-        cache_dir = f'{dataset_name}_data'
+        cache_dir = os.path.join(CURRENT_DIR, f'{dataset_name}_data')
         cache_path = os.path.join(cache_dir, 'metric_matrix.csv')
         if os.path.exists(cache_path):
             metric_df = pd.read_csv(cache_path, index_col=0)
-            print(f'Loaded cached metric_matrix: {cache_path}')
+            print(f'Loaded cached metric_matrix: {os.path.relpath(cache_path, REPO_DIR)}')
         else:
             metric_df = _reconstruct_metric_matrix(df_filtered, visualized_metrics, cfg)
             os.makedirs(cache_dir, exist_ok=True)
@@ -658,7 +663,7 @@ def plot_critical_difference(datasets_data, save_path):
 
     for col_idx, (dataset_name, (df_full, df_filtered, visualized_metrics, cfg)) in enumerate(datasets_data.items()):
         # Load or compute metric matrix (reuse cache)
-        cache_dir  = f'{dataset_name}_data'
+        cache_dir = os.path.join(CURRENT_DIR, f'{dataset_name}_data')
         cache_path = os.path.join(cache_dir, 'metric_matrix.csv')
         if os.path.exists(cache_path):
             metric_df = pd.read_csv(cache_path, index_col=0)
@@ -724,7 +729,7 @@ def plot_kendall_tau_heatmap(datasets_data, save_path):
 
     for col_idx, (dataset_name, (df_full, df_filtered, visualized_metrics, cfg)) in enumerate(datasets_data.items()):
         ax = axes[0][col_idx]
-        cache_dir = f'{dataset_name}_data'
+        cache_dir = os.path.join(CURRENT_DIR, f'{dataset_name}_data')
         cache_path = os.path.join(cache_dir, 'metric_matrix.csv')
         if os.path.exists(cache_path):
             metric_df = pd.read_csv(cache_path, index_col=0)

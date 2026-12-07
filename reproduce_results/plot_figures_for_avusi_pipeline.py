@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 from metrics.ffvus.ffvus_metrics import FFVUS  # noqa: E402
 
 # ── Output directory ──────────────────────────────────────────────────────────
-CURRENT_DIR = os.path.dirname(__file__)
+CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 OUTPUT_DIR = os.path.join(CURRENT_DIR, 'combined_figures')
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
@@ -159,7 +159,7 @@ def generate_avusi_demo_data(
 # ═══════════════════════════════════════════════════════════════════════
 
 # ── Color palette ─────────────────────────────────────────────────────
-# Mirrors the palette in plot_figures_for_the paper.py so the same signal
+# Mirrors the palette in plot_figures_for_the_paper.py so the same signal
 # type uses the same color across all paper figures:
 #   "label"  = C_GT      = "blue"
 #   "score"  = C_S       = "red"
@@ -179,7 +179,7 @@ COLORS = {
 }
 
 # Per-region interpretability annotation styles: (label, text color, bg fill, edge color)
-# Matches the annotation style used in plot_figures_for_the paper.py
+# Matches the annotation style used in plot_figures_for_the_paper.py
 INTERP_ANNOT_STYLES = [
     ("Fully\nInterpretable",     COLORS["interp"],  "#EEF7EE", COLORS["interp"]),
     ("Partially\nInterpretable", COLORS["partial"], "#FFF5EE", COLORS["partial"]),
@@ -559,7 +559,7 @@ def plot_avusi_pipeline(
 
     # ── Save ──────────────────────────────────────────────────────────
     if save_path is not None:
-        os.makedirs(os.path.basename(save_path), exist_ok=True)
+        os.makedirs(os.path.dirname(save_path), exist_ok=True)
         fig.savefig(f"{save_path}.pdf", bbox_inches="tight", dpi=300)
         fig.savefig(f"{save_path}.png", bbox_inches="tight", dpi=300)
         print(f"Saved: {save_path}.pdf and {save_path}.png")
