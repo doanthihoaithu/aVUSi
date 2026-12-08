@@ -1,0 +1,140 @@
+# Plan: model selection on the Synthetic (settings_six) metric results
+
+Written 2026-12-08. Status: **decisions taken (section 7, 2026-12-08)**; nothing implemented yet. Not for the current
+manuscript (`main_ECML_PKDD.tex`) for now.
+
+Goal: train time-series classifiers that pick, for an unseen MTS, the detector (or a weighted top-k set of
+detectors) to run, in the style of MSAD (Sylligardos et al., VLDB 2023) as extended in
+`/home/thudth/PycharmProjects/MuMSAD_interpretability/3-MSAD`. The extension studied here: **label the series by
+VUS-PR, NDCG@k or aVUSi**, and evaluate every selector on all three. The claim to test: a selector trained on
+aVUSi picks detectors that are good on accuracy *and* interpretability, while one trained on VUS-PR only is good
+on accuracy. That is the TwinSelector idea in the commented-out parts of `aVUSi_overleaf/main_ECML_PKDD.tex`.
+
+## 1. What 3-MSAD does (studied 2026-12-08)
+
+Workflow, Hydra-configured, one slurm script per step:
+
+| Step | 3-MSAD script | What it does |
+|---|---|---|
+| 0 | `run_oracle.py`, `run_avg_ens.py` | Oracle = per-series argmax of the metric over the 10 detectors; AvgEns = mean S, DCM weighted by S_j/ΣS, metrics recomputed |
+| 1 | `create_windows_dataset_for_mts.py` | z-normalise every dimension, cut non-overlapping windows of w ∈ {16,32,64,128,256}; each window (w×d) gets the **series** label = argmax detector of the label metric |
+| 2 | `split_train_test_data.py` | split **by series**, stratified on the label |
+| 3 | `generate_features.py` | tsfresh "minimal" features (on the flattened window) |
+| 4–7 | `train_rocket.py`, `train_feature_based.py`, `train_deep_model.py`, `train_transformer_model.py` | MiniRocket+SGD; knn/svc/tree/RF/mlp/adaboost/bayes/qda; ResNet/ConvNet/InceptionTime; 4 SiT variants |
+| 8 | `merge_scores.py` | majority vote over windows → one detector per series; its stored metric is **looked up** |
+| 9 | `eval_combine_detectors*.py` | per-series detector weights (mean probability or vote share, top-k kept), fused S = weighted mean of S_j, fused DCM = Σ_j w_j S_j DCM_j / Σ w_j S_j; metrics **recomputed** on the fused S/DCM |
+
+Problems found there that the port fixes rather than copies:
+- No seed in the split (not reproducible); a **different split per label metric**, so selectors trained on different
+  metrics are tested on different series; train size hard-coded to 0.3 (config value ignored).
+- No separate test set: the validation set is used for early stopping, checkpoint choice and as the test set.
+- ROCKET "probabilities" are `decision_function` values (can be negative) in the combine step.
+- The interpretability k in the combine step is derived from the number of detectors instead of from d.
+- AvgEns loader appends partial arrays on a failed read (misaligned series); several dead functions in `utils/utils.py`.
+- Its metrics are HitRate@k / conditional HitRate; **no NDCG@k, no aVUSi**. Nothing in `3-MSAD/results_mts/` uses the
+  current 10 detectors or settings_six, so no result there can be reused.
+
+## 2. What aVUSi already has
+
+- 10 base detectors with S and DCM for **all 1,390** settings_six batches
+  (`2_anomaly_detector/results/settings_six/merged_results/<alg>/<s>.csv/*.gz`); X, L, DL in
+  `2_anomaly_detector/data/mts/settings_six/semisupervised/`.
+- Per-series metrics at the defaults (k = 5, w = 10, M = 50): 973 paper batches in `recomputed/default/results.csv`
+  (matches `results/settings_six/results.csv`), 417 others in `recomputed/default-non-paper/results.csv`
+  (computed 2026-12-08). → **one label table for 1,390 series × 10 detectors × 3 metrics.**
+- AvgEns S/DCM and metrics for all 1,390 batches (the 417 built on 2026-12-08 with
+  `2_anomaly_detector/build_avg_ens_scores.py`, identical to the paper's AvgEns construction).
+- Metric code (`3_metric_calculator/metrics/`) and the recompute worker (`recompute_metrics.compute_one`) that the
+  combine step can reuse unchanged.
+- `tf_gpu` env already has sktime 0.40, tsfresh 0.21, torch 2.6, sklearn 1.5, hydra 1.3 (3-MSAD pinned sktime 0.15 /
+  torch 1.13: APIs to check during the port, MiniRocket multivariate in particular).
+
+## 3. Design
+
+New module `4_model_selection/` in this repo (pipeline order 1 → 2 → 3 → 4), code **ported and slimmed** from 3-MSAD,
+reading the aVUSi layout directly — no conversion into the 3-MSAD folder layout, no dependency on that repo.
+
+```
+4_model_selection/
+  README.md
+  build_labels.py          metrics table (1,390 × 10 × {VUS-PR, NDCG@5, aVUSi}) → labels + one fixed split
+  make_windows.py          z-normalised windows (N, d, w) for each w, saved as .npz per w
+  features.py              tsfresh minimal features per window (feature-based selectors)
+  train_selectors.py       --family {rocket, feature, deep, transformer} --label {vus_pr, ndcg, avusi} --w ...
+  predict.py               window probabilities on the test series → per-series probabilities (saved)
+  evaluate_selection.py    top-1 (vote / mean prob.) → metric lookup; baselines
+  evaluate_combination.py  top-k fusion of S/DCM → recompute VUS-PR, NDCG, aVUSi (reuses compute_one)
+  models/                  ResNet, ConvNet, InceptionTime, SiT (ported from 3-MSAD/models)
+results/settings_six/model_selection/   tracked final CSVs only (inputs of figures/tables)
+```
+
+Decisions inside the design (proposed, see section 7 for the open ones):
+- **Labels**: per series, argmax over the 10 detectors of each label metric; ties → lower detector index (fixed
+  order in one constant), logged with their count. Rows with a NaN metric excluded and counted.
+- **Split (decided)**: the **973 paper batches train the selectors**, the **417 non-paper batches are the test set**
+  (touched once, for the final evaluation on VUS-PR, NDCG@5 and aVUSi). Inside the 973: train 80 % / val 20 %, by
+  series, stratified on the label, fixed seed, **the same split for all three label metrics** (val for early
+  stopping and model choice only). Saved as `results/settings_six/model_selection/split.csv` (tracked).
+  Checked 2026-12-08: the 417 come from the same generator as the 973 (ids interleaved 0–1389; same length,
+  anomaly ratio and anomalous-dimension distributions), so they are an i.i.d. held-out set.
+- **Windows**: per-dimension z-normalisation over the series, non-overlapping, w ∈ {16, 32, 64, 128, 256} as in
+  3-MSAD (series are 5–8k long → ~25–500 windows each; ~150k windows at w = 64). Every window carries the series label.
+- **Selectors (decided: all families)**, run in this order: 1) ROCKET (MiniRocket + logistic, real probabilities via `predict_proba`),
+  feature-based (the 8 classic classifiers on tsfresh minimal); 2) ResNet, ConvNet, InceptionTime;
+  3) SiT transformers (`sit_conv_patch`, `sit_linear_patch`, `sit_stem_original`, `sit_stem_relu`). Each trained 3
+  times (one per label metric).
+- **Series decision**: majority vote and mean probability, both reported.
+- **Evaluation 1 — selection (lookup)**: the chosen detector's stored VUS-PR, NDCG@5 and aVUSi on the test series.
+- **Evaluation 2 — combination (recompute)**: top-k weights (k ∈ {1, 2, 3}, renormalised), fused S/DCM as in
+  3-MSAD, the three metrics recomputed with `metrics/` at the defaults. Single GPU process (multi-worker GPU gave
+  wrong values, see `RECOMPUTE_AND_STORAGE_PLAN.md`), or CPU workers / the cluster for large runs.
+- **Baselines on the same test series**: each single detector, best detector on average (chosen on train), AvgEns
+  (stored for all 1,390 batches), Oracle per label
+  metric, and random selection.
+- **Output**: one long CSV per evaluation: `series, label_metric, selector, w, decision, k, VUS_PR, NDCG, AVUSI`
+  (+ inference time); figures: boxplots per metric (like 3-MSAD `plot_results_current.py`) and the
+  accuracy–interpretability plane (mean VUS-PR vs mean NDCG per selector × label metric).
+
+## 4. Steps
+
+| # | Step | Check that closes it |
+|---|---|---|
+| M0 | Decisions in section 7 (✅ 2026-12-08); branch `model-selection` from `recompute-measures-and-storage` (to do) | — |
+| M1 | `build_labels.py`: merge the two recomputed tables, labels per metric, class distribution, split | 1,390 series (973 train/val + 417 test); label counts per subset; same split for all metrics; tests for ties/NaN |
+| M2 | Baselines (no training): single detectors, best-on-train, Oracle, random, AvgEns on test | Oracle ≥ every selector by construction; AvgEns values on paper test series equal `results/` |
+| M3 | `make_windows.py` + `features.py` | shapes (N, d, w); no window crosses series; z-norm unit test |
+| M4 | ROCKET + feature-based, 3 labels × 5 w | val/test accuracy table; runs in minutes–hours locally |
+| M5 | `evaluate_selection.py` (lookup) + figures | test-only numbers; selector vs Oracle/AvgEns/best single |
+| M6 | `evaluate_combination.py` (fusion + recompute), first for the best w per family | fused k = 1 equals the lookup of M5 (consistency test) |
+| M7 | Deep models (GPU), then the 4 SiT variants | early stopping on val only |
+| M8 | Tests (`tests/test_model_selection.py`), README/`reproducible_notes`/AGENTS.md | `pytest -m "not slow"` green |
+
+Cost: windows/features and classic selectors run locally. Deep models: 3 models × 3 labels × 5 w = 45 runs (~150k
+windows each at w = 64) → GPU locally or the cluster. Combination: 417 test series × each (selector, w, label,
+decision, k) needs a recompute (~0.5–1 s/row on one GPU) — restricting to the best w per selector keeps it to
+a few hours; the full grid goes to the cluster.
+
+## 5. What is reused from 3-MSAD
+
+Copied with attribution (MIT licence, MSAD authors): model definitions and configs (`models/`), the deep training loop
+(`utils/train_deep_model_utils.py`), the window cutting, the fusion formulas (`utils/utils.py:146-294`), and the
+plotting layout. Rewritten: data loading (aVUSi layout), labels/split, ROCKET probabilities, metric computation
+(aVUSi `metrics/` instead of HitRate).
+
+## 6. Risks
+
+- Class imbalance: some detectors may never be best under a metric → few-class labels; report class distribution and
+  balanced accuracy, use class weights.
+- Labels from argmax are noisy when two detectors are close; consider reporting the "regret" (Oracle − selected) as
+  the main number rather than classification accuracy.
+- Synthetic only: no claim about SMD/ASD (28 / 12 series are too few to train a selector).
+
+## 7. Open decisions (for the authors)
+
+Decided by the authors on 2026-12-08:
+1. **Series set**: all 1,390 batches — the 973 paper batches for training/validation, the 417 non-paper batches
+   (metrics in `recomputed/default-non-paper/`) as the test set for every measure.
+2. **Label metrics**: all three — VUS-PR, NDCG@5 and aVUSi.
+3. **Selectors**: all families — ROCKET, feature-based (8 classifiers), deep (ResNet, ConvNet, InceptionTime) and
+   transformer (4 SiT variants).
+4. **Paper**: not in the current manuscript for now.
