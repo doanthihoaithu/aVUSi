@@ -243,8 +243,11 @@ def main(argv=None):
                     failed.append((task[0], task[1], status))
                 print(f'[{i}/{len(tasks)}] {task[0]} {task[1]}: {status}', flush=True)
 
-    rows = [pd.read_csv(os.path.join(out_dir, alg, s + '.csv'))
-            for alg in algorithms for s in series if os.path.exists(os.path.join(out_dir, alg, s + '.csv'))]
+    # Merge every row file in out_dir, not only this run's selection, so a run with --algorithms or --limit
+    # does not shrink results.csv.
+    rows = [pd.read_csv(os.path.join(out_dir, alg, f))
+            for alg in sorted(os.listdir(out_dir)) if os.path.isdir(os.path.join(out_dir, alg))
+            for f in sorted(os.listdir(os.path.join(out_dir, alg))) if f.endswith('.csv')]
     if rows:
         merged = pd.concat(rows, ignore_index=True)
         merged['dataset'] = args.dataset
