@@ -78,6 +78,11 @@ def calculate_new_scores_with_weights_of_detectors(univariate_anomaly_scores, mu
     new_univariate_anomaly_scores = MinMaxScaler().fit_transform(new_univariate_anomaly_scores.reshape(-1, 1)).reshape(-1)  # shape (n_samples,)
     return new_univariate_anomaly_scores, new_multivariate_dimension_contribution
 
+def _plain_or_gz(path):
+    """path, or path + '.gz' if only the compressed copy exists (compress_scores.py); pandas reads both."""
+    return path if os.path.exists(path) or not os.path.exists(path + '.gz') else path + '.gz'
+
+
 def load_scores_and_dimension_contribution_not_processed(merged_results_dir, detector_order, test_filename):
 
     univariate_anomaly_scores_matrix = []
@@ -87,11 +92,11 @@ def load_scores_and_dimension_contribution_not_processed(merged_results_dir, det
         anomaly_score_path = os.path.join(merged_results_dir, alg,
                                           test_filename.replace('.out', '.csv'),
                                           'anomaly-scores.csv')
-        univariate_anomaly_scores = pd.read_csv(anomaly_score_path, header=None).values.reshape(-1)
+        univariate_anomaly_scores = pd.read_csv(_plain_or_gz(anomaly_score_path), header=None).values.reshape(-1)
         dimension_contribution_path = os.path.join(merged_results_dir, alg,
                                                    test_filename.replace('.out', '.csv'),
                                                    'docker-algorithm-dimension-contribution.csv')
-        dimension_contribution = pd.read_csv(dimension_contribution_path, header=None).values
+        dimension_contribution = pd.read_csv(_plain_or_gz(dimension_contribution_path), header=None).values
 
         assert dimension_contribution.shape[0] == univariate_anomaly_scores.shape[0], f"Dimension contribution and anomaly scores should have the same number of samples for {test_filename} in {alg}"
         univariate_anomaly_scores_matrix.append(univariate_anomaly_scores)
