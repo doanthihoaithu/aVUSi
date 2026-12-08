@@ -16,12 +16,17 @@ Run from the repository root (conda env `tf_gpu`). Inputs are the recomputed mea
 ```bash
 python 4_model_selection/build_labels.py                    # labels + split  -> results/settings_six/model_selection/
 python 4_model_selection/make_windows.py --window-size 32   # windows         -> 4_model_selection/data/settings_six/
+python 4_model_selection/evaluate_baselines.py              # baselines       -> results/settings_six/model_selection/
+python 4_model_selection/train_deep.py --model convnet --window-size 32 --label AVUSI \
+       --class-weights sqrt --lr 1e-3 --tag sqrtw-lr1e-3     # selector        -> predictions/, training/
+python 4_model_selection/evaluate_selection.py --set val     # chosen detector's measures vs baselines
 ```
 
 | Output | Tracked | Content |
 |---|---|---|
 | `results/settings_six/model_selection/split.csv` | yes | per series: `set` (train 778 / val 195 / test 417), `label_<VUS_PR\|NDCG\|AVUSI>` (detector name), `_id` (class index in `common.DETECTORS`), `n_tied_*` |
 | `results/settings_six/model_selection/metrics.csv` | yes | per (series, algorithm), 11 algorithms incl. AvgEns: `VUS_PR`, `NDCG`, `AVUSI` at k = 5, w = 10, M = 50 — the lookup table for evaluating selections |
+| `results/settings_six/model_selection/baselines_{per_series,summary}.csv` | yes | val/test values of single detectors, best-on-train, AvgEns, random (expectation) and the per-measure oracles |
 | `4_model_selection/data/settings_six/windows_w<w>.npz` | no (366 MB for w = 32) | `X` (N, d, w) float32 z-normalised windows, `series_index`, `start`, `series` |
 
 Labels: argmax over the 10 base detectors, ties to the first in `common.DETECTORS`. Split: train/val stratified on

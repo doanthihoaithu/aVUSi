@@ -79,3 +79,23 @@ def test_series_windows_are_z_normalised_channels_first():
     np.testing.assert_allclose(Z[:, [0, 1, 3]].std(0), 1, atol=1e-12)
     assert (Z[:, 2] == 0).all()
     np.testing.assert_allclose(windows[1], Z[starts[1]:starts[1] + 32].T, rtol=1e-6)
+
+
+def test_baselines_oracle_bounds_every_detector_and_random_is_the_mean():
+    import evaluate_baselines
+    rng = np.random.default_rng(0)
+    dets = evaluate_baselines.DETECTORS
+    sets = ['train'] * 6 + ['val'] * 2 + ['test'] * 3
+    rows = [(f's{i}', s, d, *rng.uniform(size=3)) for i, s in enumerate(sets) for d in dets + ['avg_ens']]
+    metrics = pd.DataFrame(rows, columns=['series', 'set', 'algorithm', 'VUS_PR', 'NDCG', 'AVUSI'])
+    labels = build_labels.make_labels(metrics.assign(set='paper'), dets)
+    split = labels.assign(set=labels.series.map(dict(zip(metrics.series, metrics.set))))
+    out = evaluate_baselines.baseline_choices(metrics, split)
+    assert set(out.set) == {'val', 'test'} and out.groupby('baseline').size().eq(5).all()
+    for m in ['VUS_PR', 'NDCG', 'AVUSI']:
+        best = out[out.baseline.str.startswith('single:')].groupby('series')[m].max()
+        oracle = out[out.baseline == f'oracle:{m}'].set_index('series')[m]
+        pd.testing.assert_series_equal(oracle.sort_index(), best.sort_index(), check_names=False)
+        rand = out[out.baseline == 'random'].set_index('series')[m]
+        mean = out[out.baseline.str.startswith('single:')].groupby('series')[m].mean()
+        np.testing.assert_allclose(rand.sort_index(), mean.sort_index())
