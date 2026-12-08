@@ -68,7 +68,7 @@ The repo is indexed by CodeGraph (`.codegraph/`). Use `codegraph_explore` (MCP) 
 | `reproduce_results/` | Notebook + scripts that regenerate paper figures from `results/` |
 | `results/` | Pre-computed CSVs (`settings_six`, `smd`) — inputs for the figures, do not regenerate casually |
 | `conf/` | Root Hydra config (`config.yaml.example` → copy to `config.yaml`) |
-| `aVUSi_overleaf/`, `out/` | Paper sources / LaTeX build output — separate project, gitignored; do not edit unless asked |
+| `aVUSi_overleaf/` | Paper sources (separate git project, gitignored here; do not edit unless asked). Build the PDF into `aVUSi_overleaf/out/` (`latexmk -pdf -outdir=out main_ECML_PKDD.tex`, ignored by that repo) |
 
 Notation used throughout code and docs: `X` (T, d) series, `L` (T,) labels, `DL` (T, d) dimension-wise
 labels, `S` (T,) anomaly scores, `DCM` (T, d) dimension contribution matrix (rows softmax/L1-normalized).
