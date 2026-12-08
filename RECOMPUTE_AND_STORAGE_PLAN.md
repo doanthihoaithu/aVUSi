@@ -120,6 +120,15 @@ Speed: the stored computation times were measured with CUDA; on CPU a Synthetic 
 with `--gpu` ~0.5 s. Do **not** run several GPU workers: 12 workers on one GPU gave wrong VUS-PR/aVUSi on 1,412 rows
 (up to 0.08 off, cause not found); one GPU process reproduced them exactly. `--gpu` now forces `--n-jobs 1`.
 
+B4.4 (2026-12-08): default grid for the **417 Synthetic batches outside the paper set** —
+`recompute_metrics.py --dataset settings_six --series non-paper --gpu`, written to
+`recomputed/default-non-paper/` (kept apart from the paper-set folder that is compared with `results/`). 10 base
+detectors × 417 = 4,170 rows. No reference exists for them; a CPU recompute of 6 rows matched the GPU values to
+≤ 6e-8. AvgEns had no scores for these batches: built with `2_anomaly_detector/build_avg_ens_scores.py --missing`
+(mean of the 10 detectors' S, no rescaling; DCM weighted by S_j — reproduces the stored paper AvgEns: S to 3e-8, DCM to
+1e-16, metrics on 3 paper batches to ≤ 4e-9; `runner_for_avg_ens.py` as it stands does not: 3 hard-coded detectors and
+min-max rescaled S), then `--algorithms avg_ens` → 4,587 rows (11 algorithms × 417).
+
 ### B5. Tests and docs
 
 - A `slow` pytest that recomputes 2–3 series per dataset and compares with `results/` (needs the gitignored data →

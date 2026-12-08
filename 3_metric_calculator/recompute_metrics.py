@@ -6,6 +6,7 @@ compared with compare_recomputed_results.py.
     python 3_metric_calculator/recompute_metrics.py --dataset asd                    # default k, w, M only
     python 3_metric_calculator/recompute_metrics.py --dataset smd --grid reference   # every (k, w, M) in results/
     python 3_metric_calculator/recompute_metrics.py --dataset settings_six --n-jobs 8 --series all
+    python 3_metric_calculator/recompute_metrics.py --dataset settings_six --series non-paper --gpu
 
 Inputs (gitignored, fetched with 2_anomaly_detector/fetch_scores_from_hpc.sh and fetch_data_from_hpc.sh):
     labels  <data_folder>/semisupervised/<s>.csv (+ .labels.csv)            Synthetic: one folder for all series
@@ -17,6 +18,8 @@ Output:
     <results>/<ds>/recomputed/<grid>/<alg>/<s>.csv   one row per (algorithm, series); existing files are skipped,
                                                      so an interrupted run resumes where it stopped
     <results>/<ds>/recomputed/<grid>/results.csv     all rows merged, same columns as results/<ds>/results.csv
+    with --series non-paper the same files go to <results>/<ds>/recomputed/<grid>-non-paper/ instead, so the
+    paper-set folder (compared with results/) keeps only the paper series
 
 Grids:
     default    the defaults in conf/config.yaml (parameter_sensitivity_analysis.datasets.<ds>.default_selected_*),
@@ -171,9 +174,13 @@ def parse_args(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--dataset', required=True, help='settings_six, smd or asd (a key of datasets in the config)')
     p.add_argument('--grid', choices=['default', 'reference'], default='default')
-    p.add_argument('--series', choices=['paper', 'all'], default='paper',
-                   help='paper: the series in results/<ds>/results.csv; all: every series with labels')
-    p.add_argument('--algorithms', nargs='+', help='default: the algorithms in results/<ds>/results.csv')
+    p.add_argument('--series', choices=['paper', 'all', 'non-paper'], default='paper',
+                   help='paper: the series in results/<ds>/results.csv; all: every series with labels; '
+                        'non-paper: every series with labels that is not in results/<ds>/results.csv '
+                        '(written to recomputed/<grid>-non-paper/)')
+    p.add_argument('--algorithms', nargs='+',
+                   help='default: the algorithms in results/<ds>/results.csv; with --series non-paper only those '
+                        'that have scores for at least one of these series (Synthetic: no AvgEns)')
     p.add_argument('--n-jobs', type=int, default=max(1, (os.cpu_count() or 2) // 2))
     p.add_argument('--gpu', action='store_true',
                    help='let FFVUS/AVUSI use CUDA (default: CPU, as in the tests). Forces --n-jobs 1: on 2026-12-08, '
@@ -207,11 +214,19 @@ def main(argv=None):
     ndcg_grid, avusi_grid = (default_grid(cfg) if args.grid == 'default'
                              else grid_from_columns(reference.columns))
     algorithms = args.algorithms or sorted(reference['algorithm'].unique())
-    series = (sorted(s[:-len('.out')] for s in reference['test_batch_id'].unique()) if args.series == 'paper'
-              else all_series(data_folder))
+    paper_series = sorted(s[:-len('.out')] for s in reference['test_batch_id'].unique())
+    if args.series == 'paper':
+        series = paper_series
+    elif args.series == 'all':
+        series = all_series(data_folder)
+    else:
+        series = sorted(set(all_series(data_folder)) - set(paper_series))
+        if not args.algorithms:  # skip algorithms never run on these series (AvgEns exists for the paper set only)
+            algorithms = [a for a in algorithms if any(score_files(results_dir, a, s) for s in series)]
     if args.limit:
         series = series[:args.limit]
-    out_dir = os.path.join(results_dir, 'recomputed', args.grid)
+    out_dir = os.path.join(results_dir, 'recomputed',
+                           args.grid + ('-non-paper' if args.series == 'non-paper' else ''))
 
     print(f'Config: {os.path.relpath(config_path, REPO_DIR)} | dataset {args.dataset} | grid {args.grid}: '
           f'{len(ndcg_grid)} NDCG, {len(avusi_grid)} aVUSi combinations')
