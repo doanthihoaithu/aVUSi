@@ -99,8 +99,9 @@ Decisions inside the design (proposed, see section 7 for the open ones):
 
 | # | Step | Check that closes it |
 |---|---|---|
-| M0 | Decisions in section 7 (✅ 2026-12-08); branch `model-selection` from `recompute-measures-and-storage` (to do) | — |
+| M0 ✅ 2026-12-08 | Decisions in section 7; branch `model-selection` from `recompute-measures-and-storage` | — |
 | M1 | `build_labels.py`: merge the two recomputed tables, labels per metric, class distribution, split | 1,390 series (973 train/val + 417 test); label counts per subset; same split for all metrics; tests for ties/NaN |
+| M1 ✅ 2026-12-08 | Done: `4_model_selection/build_labels.py` → `results/settings_six/model_selection/{split,metrics}.csv`; train 778 / val 195 / test 417; ties: 10 (VUS-PR), 54 (NDCG), 10 (aVUSi); no missing values. Same label under VUS-PR and aVUSi for 51.9 % of the series, NDCG and aVUSi 53.1 %. Windows for w = 32 only (`make_windows.py`): 284,158 windows (train 158,753 / val 40,488 / test 84,917), 157–250 per series. `mtad_gat` is never the label in train (0–1 series per set): effectively a 9-class problem; `hbos`, `copod`, `denoising_auto_encoder` have ≤ 2 train series under some labels | `tests/test_model_selection.py` (7 tests) green |
 | M2 | Baselines (no training): single detectors, best-on-train, Oracle, random, AvgEns on test | Oracle ≥ every selector by construction; AvgEns values on paper test series equal `results/` |
 | M3 | `make_windows.py` + `features.py` | shapes (N, d, w); no window crosses series; z-norm unit test |
 | M4 | ROCKET + feature-based, 3 labels × 5 w | val/test accuracy table; runs in minutes–hours locally |

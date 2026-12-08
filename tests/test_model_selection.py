@@ -1,0 +1,81 @@
+"""Tests of 4_model_selection (labels, split, windows) on small hand-made inputs; no gitignored data needed."""
+import sys
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from conftest import REPO_ROOT
+
+sys.path.insert(0, str(REPO_ROOT / '4_model_selection'))
+import build_labels  # noqa: E402
+import make_windows  # noqa: E402
+
+DETS = ['a', 'b', 'c']
+
+
+def _metrics(rows):
+    """rows: (series, set, algorithm, value) -> long table with the same value for every label metric."""
+    df = pd.DataFrame(rows, columns=['series', 'set', 'algorithm', 'v'])
+    for m in build_labels.LABEL_METRICS:
+        df[m] = df['v']
+    return df.drop(columns='v')
+
+
+def test_label_is_argmax_and_ties_go_to_first_detector():
+    m = _metrics([('s1', 'paper', 'a', .2), ('s1', 'paper', 'b', .9), ('s1', 'paper', 'c', .5),
+                  ('s2', 'paper', 'a', .7), ('s2', 'paper', 'b', .3), ('s2', 'paper', 'c', .7)])
+    labels = build_labels.make_labels(m, DETS).set_index('series')
+    assert labels.loc['s1', 'label_AVUSI'] == 'b' and labels.loc['s1', 'label_AVUSI_id'] == 1
+    assert labels.loc['s2', 'label_AVUSI'] == 'a' and labels.loc['s2', 'n_tied_AVUSI'] == 2
+
+
+def test_label_ignores_nan_and_non_detector_algorithms():
+    m = _metrics([('s1', 'paper', 'a', np.nan), ('s1', 'paper', 'b', .4), ('s1', 'paper', 'c', .1),
+                  ('s1', 'paper', 'avg_ens', .99)])
+    labels = build_labels.make_labels(m, DETS).iloc[0]
+    assert labels['label_VUS_PR'] == 'b' and labels['n_missing_VUS_PR'] == 1
+
+
+def test_all_nan_series_gets_no_label():
+    m = _metrics([('s1', 'paper', d, np.nan) for d in DETS])
+    assert build_labels.make_labels(m, DETS).iloc[0]['label_NDCG_id'] == -1
+
+
+def test_split_is_reproducible_disjoint_and_keeps_test():
+    rng = np.random.default_rng(0)
+    rows = [(f's{i}', 'paper' if i < 100 else 'test', d, rng.uniform()) for i in range(130) for d in DETS]
+    labels = build_labels.make_labels(_metrics(rows), DETS)
+    a = build_labels.split_paper_series(labels, 0.2, seed=1).set_index('series')['set']
+    b = build_labels.split_paper_series(labels, 0.2, seed=1).set_index('series')['set']
+    assert a.equals(b)
+    assert (a[[f's{i}' for i in range(100, 130)]] == 'test').all()
+    assert a.value_counts().to_dict() == {'train': 80, 'test': 30, 'val': 20}
+
+
+def test_split_handles_a_class_with_one_series():
+    rows = [(f's{i}', 'paper', d, (1.0 if d == 'a' else 0.0)) for i in range(20) for d in DETS]
+    rows += [('s99', 'paper', 'a', 0.0), ('s99', 'paper', 'b', 0.0), ('s99', 'paper', 'c', 1.0)]
+    labels = build_labels.make_labels(_metrics(rows), DETS)
+    assert set(build_labels.split_paper_series(labels, 0.2, seed=0)['set']) == {'train', 'val'}
+
+
+@pytest.mark.parametrize('T, w, expected', [(96, 32, [0, 32, 64]), (100, 32, [0, 4, 36, 68]), (31, 32, [])])
+def test_window_starts_cover_the_series(T, w, expected):
+    starts = make_windows.window_starts(T, w)
+    assert starts.tolist() == expected
+    if len(starts):
+        assert starts[-1] + w == T
+
+
+def test_series_windows_are_z_normalised_channels_first():
+    rng = np.random.default_rng(0)
+    X = rng.normal(5, 3, size=(100, 4))
+    X[:, 2] = 7.0  # constant dimension
+    windows, starts = make_windows.series_windows(X, 32)
+    assert windows.shape == (4, 4, 32) and windows.dtype == np.float32
+    Z = make_windows.z_normalise(X)
+    np.testing.assert_allclose(Z[:, [0, 1, 3]].mean(0), 0, atol=1e-12)
+    np.testing.assert_allclose(Z[:, [0, 1, 3]].std(0), 1, atol=1e-12)
+    assert (Z[:, 2] == 0).all()
+    np.testing.assert_allclose(windows[1], Z[starts[1]:starts[1] + 32].T, rtol=1e-6)

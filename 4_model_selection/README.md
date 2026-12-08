@@ -1,0 +1,29 @@
+# 4_model_selection — choosing a detector per series (Synthetic)
+
+MSAD-style model selection (Sylligardos et al., VLDB 2023; ported from `MuMSAD_interpretability/3-MSAD`) on the
+Synthetic (`settings_six`) measures: a classifier looks at windows of an MTS and picks the detector to run. Series are
+labelled by VUS-PR, NDCG@5 or aVUSi, so selectors trained on accuracy, interpretability or both can be compared.
+Plan and status: [`MODEL_SELECTION_PLAN.md`](../MODEL_SELECTION_PLAN.md).
+
+Data: the 973 paper batches train/validate the selectors, the 417 other batches are the test set.
+
+## Steps done so far
+
+Run from the repository root (conda env `tf_gpu`). Inputs are the recomputed measures
+(`3_metric_calculator/recompute_metrics.py`, `--series paper` and `--series non-paper`) and the series in
+`2_anomaly_detector/data/mts/settings_six/semisupervised/`.
+
+```bash
+python 4_model_selection/build_labels.py                    # labels + split  -> results/settings_six/model_selection/
+python 4_model_selection/make_windows.py --window-size 32   # windows         -> 4_model_selection/data/settings_six/
+```
+
+| Output | Tracked | Content |
+|---|---|---|
+| `results/settings_six/model_selection/split.csv` | yes | per series: `set` (train 778 / val 195 / test 417), `label_<VUS_PR\|NDCG\|AVUSI>` (detector name), `_id` (class index in `common.DETECTORS`), `n_tied_*` |
+| `results/settings_six/model_selection/metrics.csv` | yes | per (series, algorithm), 11 algorithms incl. AvgEns: `VUS_PR`, `NDCG`, `AVUSI` at k = 5, w = 10, M = 50 — the lookup table for evaluating selections |
+| `4_model_selection/data/settings_six/windows_w<w>.npz` | no (366 MB for w = 32) | `X` (N, d, w) float32 z-normalised windows, `series_index`, `start`, `series` |
+
+Labels: argmax over the 10 base detectors, ties to the first in `common.DETECTORS`. Split: train/val stratified on
+the aVUSi label, seed 42, the same split for all three label metrics. Windows: each dimension z-normalised over the
+series, non-overlapping windows covering the whole series (first window `X[:w]`, the rest from `T % w`).
