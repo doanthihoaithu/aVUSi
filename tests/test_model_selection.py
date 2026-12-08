@@ -99,3 +99,27 @@ def test_baselines_oracle_bounds_every_detector_and_random_is_the_mean():
         rand = out[out.baseline == 'random'].set_index('series')[m]
         mean = out[out.baseline.str.startswith('single:')].groupby('series')[m].mean()
         np.testing.assert_allclose(rand.sort_index(), mean.sort_index())
+
+
+def test_topk_weights_keep_k_largest_and_renormalise():
+    import evaluate_combination as ec
+    w = ec.topk_weights([0.1, 0.5, 0.0, 0.3, 0.1], 2)
+    np.testing.assert_allclose(w, [0, 0.625, 0, 0.375, 0])
+    np.testing.assert_allclose(ec.topk_weights([0.2, 0.2, 0.2], 1), [1, 0, 0])  # tie -> lower index
+    np.testing.assert_allclose(ec.topk_weights([0, 0, 0], 2), [1, 0, 0])        # all zero -> top entry
+
+
+def test_combine_k1_is_the_detector_and_uniform_matches_avg_ens_formula():
+    import evaluate_combination as ec
+    rng = np.random.default_rng(0)
+    T, n, d = 50, 4, 3
+    S = rng.uniform(size=(T, n))
+    DCM = rng.dirichlet(np.ones(d), size=(T, n))
+    s1, dcm1 = ec.combine(S, DCM, np.eye(n)[2])
+    np.testing.assert_allclose(s1, S[:, 2], rtol=1e-6)
+    np.testing.assert_allclose(dcm1, DCM[:, 2], atol=1e-12)
+    su, dcmu = ec.combine(S, DCM, np.ones(n) / n)
+    np.testing.assert_allclose(su, S.mean(1), rtol=1e-6)
+    c = S / n + 1e-5
+    np.testing.assert_allclose(dcmu, (DCM * (c / c.sum(1, keepdims=True))[:, :, None]).sum(1), atol=1e-12)
+    np.testing.assert_allclose(dcmu.sum(1), 1, atol=1e-9)  # rows stay normalised

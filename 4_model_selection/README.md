@@ -20,6 +20,8 @@ python 4_model_selection/evaluate_baselines.py              # baselines       ->
 python 4_model_selection/train_deep.py --model convnet --window-size 32 --label AVUSI \
        --class-weights sqrt --lr 1e-3 --tag sqrtw-lr1e-3     # selector        -> predictions/, training/
 python 4_model_selection/evaluate_selection.py --set val     # chosen detector's measures vs baselines
+python 4_model_selection/evaluate_combination.py --set val   # top-k mixing, measures recomputed (GPU, ~5 s/series)
+python 4_model_selection/evaluate_combination.py --set test --from-val
 ```
 
 | Output | Tracked | Content |
