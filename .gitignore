@@ -20,3 +20,7 @@ hydra_outputs
 results/settings_five
 # Overleaf paper repo (separate git project)
 aVUSi_overleaf/
+
+# CodeGraph index and LaTeX build output (local only)
+.codegraph/
+out/
