@@ -19,9 +19,13 @@ python 4_model_selection/make_windows.py --window-size 32   # windows         ->
 python 4_model_selection/evaluate_baselines.py              # baselines       -> results/settings_six/model_selection/
 python 4_model_selection/train_deep.py --model convnet --window-size 32 --label AVUSI \
        --class-weights sqrt --lr 1e-3 --tag sqrtw-lr1e-3     # selector        -> predictions/, training/
+python 4_model_selection/train_rocket.py --window-size 32 --label AVUSI --class-weights sqrt --weight-decay 1e-2 \
+       --tag sqrtw-wd1e-2                                   # ROCKET selector (MiniRocket features cached, 11 GB)
 python 4_model_selection/evaluate_selection.py --set val     # chosen detector's measures vs baselines
 python 4_model_selection/evaluate_combination.py --set val   # top-k mixing, measures recomputed (GPU, ~5 s/series)
 python 4_model_selection/evaluate_combination.py --set test --from-val
+python 4_model_selection/plot_selection_boxplots.py --families ConvNet=convnet_w32_sqrtw-lr1e-3 \
+       ROCKET=rocket_w32_sqrtw-wd1e-2                         # boxplots -> figures/model_selection/
 ```
 
 | Output | Tracked | Content |

@@ -6,9 +6,11 @@ by median, white dots = means.
 
     python 4_model_selection/plot_selection_boxplots.py                       # test set, ConvNet w=32, vote
     python 4_model_selection/plot_selection_boxplots.py --set val --decision mean_prob
+    python 4_model_selection/plot_selection_boxplots.py --families ConvNet=convnet_w32_sqrtw-lr1e-3 \
+        ROCKET=rocket_w32_sqrtw-wd1e-2                          # several selector families in one figure (hatched 2nd)
 
 Inputs: results/settings_six/model_selection/{metrics,split}.csv and predictions/<model>_w<w>[_<tag>]_<label>.csv
-Output: figures/model_selection/boxplots_<set>_<model>_w<w>[_<tag>]_<decision>[_with_ensembles].{pdf,png}
+Output: figures/model_selection/boxplots_<set>_<prefix or families>_<decision>[_with_ensembles].{pdf,png}
 """
 import argparse
 import os
@@ -32,17 +34,28 @@ DETECTOR_NAMES = {'hbos': 'HBOS', 'denoising_auto_encoder': 'DAE', 'cblof': 'CBL
                   'copod': 'COPOD', 'encdec_ad': 'EncDec'}
 SELECTOR_NAMES = {m: f'MS-{MEASURE_NAMES[m]}' for m in MEASURES}  # selector trained on label m
 SELECTOR_COLORS = {'VUS_PR': '#9467bd', 'NDCG': '#1f77b4', 'AVUSI': '#d62728'}  # as _METRIC_STYLE in the paper script
-ENSEMBLE_COLORS = {'VUS_PR': '#cdb5e8', 'NDCG': '#9ecae9', 'AVUSI': '#f4a3a3'}    # lighter tints: top-k mixing
+ENSEMBLE_COLORS = {  # top-k mixing: light tint for `average` weights, medium tint for `vote` weights
+    'average': {'VUS_PR': '#cdb5e8', 'NDCG': '#9ecae9', 'AVUSI': '#f4a3a3'},
+    'vote': {'VUS_PR': '#ad88d4', 'NDCG': '#5fa2d6', 'AVUSI': '#e8676a'},
+}
+WEIGHTING_NAMES = {'average': 'avg', 'vote': 'vote'}
 STATIC_COLOR = '#2ca02c'
 PALETTE = {**{n: '#CCCCCC' for n in DETECTOR_NAMES.values()}, 'AvgEns': '#FF7133', 'Oracle': 'white',
            **{SELECTOR_NAMES[m]: SELECTOR_COLORS[m] for m in MEASURES}}
 MEAN_PROPS = {'marker': 'o', 'markerfacecolor': 'white', 'markeredgecolor': 'black', 'markersize': '4'}
+HATCHES = ['', '///', '...', 'xx']  # per selector family, in the order given
+HATCH_OF = {}  # display name -> hatch
 
 
-def combination_rows(eval_set, selector_prefix):
-    """Top-k mixing (evaluate_combination.py): for each selector the (weighting, k) best on val by its own measure,
-    and the static mix (no selector) best on val by aVUSi; only configurations computed on eval_set are considered.
-    Returns [(display name, colour, per-series frame)]."""
+def measure_of(name):
+    """Label metric of a selector row ('[<family> ]MS-<measure>[ top-k]'), or None."""
+    return next((m for m in MEASURES if SELECTOR_NAMES[m] in name.split()), None)
+
+
+def combination_rows(eval_set, selector_prefix, family='', static=True, weightings=('average', 'vote')):
+    """Top-k mixing (evaluate_combination.py): for each selector and each weighting mechanism the k best on val by the
+    selector's own measure, and the static mix (no selector) best on val by aVUSi; only configurations computed on
+    eval_set are considered. Returns [(display name, per-series frame)]."""
     summary_path = os.path.join(OUTPUT_DIR, 'combination_summary.csv')
     if not os.path.exists(summary_path):
         return []
@@ -56,15 +69,17 @@ def combination_rows(eval_set, selector_prefix):
                                         f'{row.selector}__{row.weighting}_k{row.k}.csv'))
 
     for m in MEASURES:
-        g = val[val.selector == f'{selector_prefix}_{m}']
-        if g.empty:
-            continue
-        best = g.sort_values([m, 'k'], ascending=[False, True]).iloc[0]
-        name = f'{SELECTOR_NAMES[m]} top-{best.k}'
-        PALETTE[name] = ENSEMBLE_COLORS[m]
-        out.append((name, load(best)))
+        for wt in weightings:
+            g = val[(val.selector == f'{selector_prefix}_{m}') & (val.weighting == wt)]
+            if g.empty:
+                continue
+            # ties -> larger k (with vote weights k = 2 and k = 3 are often identical)
+            best = g.sort_values([m, 'k'], ascending=[False, False]).iloc[0]
+            name = f'{family}{SELECTOR_NAMES[m]} {WEIGHTING_NAMES[wt]} top-{best.k}'
+            PALETTE[name] = ENSEMBLE_COLORS[wt][m]
+            out.append((name, load(best)))
     g = val[val.selector.str.startswith('static_')]
-    if not g.empty:
+    if static and not g.empty:
         best = g.sort_values(['AVUSI', 'k'], ascending=[False, True]).iloc[0]
         df = load(best)
         used = [DETECTOR_NAMES[c[2:]] for c in df.columns if c.startswith('w_') and df[c].iloc[0] > 0]
@@ -74,8 +89,9 @@ def combination_rows(eval_set, selector_prefix):
     return out
 
 
-def long_table(eval_set, selector_prefix, decision, with_combination=True):
-    """series, algorithm (display name), VUS_PR, NDCG, AVUSI on one set; Oracle is per measure (max over detectors)."""
+def long_table(eval_set, families, decision, with_combination=True, weightings=('average', 'vote')):
+    """series, algorithm (display name), VUS_PR, NDCG, AVUSI on one set; Oracle is per measure (max over detectors).
+    families: [(display prefix, selector prefix)]; the display prefix is '' when there is one family."""
     metrics = pd.read_csv(os.path.join(OUTPUT_DIR, 'metrics.csv'))
     split = pd.read_csv(os.path.join(OUTPUT_DIR, 'split.csv'))
     metrics = metrics[metrics.set == eval_set]
@@ -83,18 +99,24 @@ def long_table(eval_set, selector_prefix, decision, with_combination=True):
     base['algorithm'] = base.algorithm.map({**DETECTOR_NAMES, 'avg_ens': 'AvgEns'})
     oracle = metrics[metrics.algorithm.isin(DETECTORS)].groupby('series', as_index=False)[MEASURES].max()
     frames = [base[['series', 'algorithm', *MEASURES]], oracle.assign(algorithm='Oracle')]
-    for m in MEASURES:
-        name = f'{selector_prefix}_{m}'
-        path = os.path.join(OUTPUT_DIR, 'predictions', name + '.csv')
-        if not os.path.exists(path):
-            raise FileNotFoundError(f'{path}: train it with train_deep.py first')
-        preds = pd.read_csv(path)
-        chosen = evaluate(name, preds[preds.set == eval_set], metrics, split)
-        chosen = chosen[chosen.decision == decision]
-        frames.append(chosen[['series', *MEASURES]].assign(algorithm=SELECTOR_NAMES[m]))
-    if with_combination:
-        for name, df in combination_rows(eval_set, selector_prefix):
-            frames.append(df[['series', *MEASURES]].assign(algorithm=name))
+    for i, (family, selector_prefix) in enumerate(families):
+        for m in MEASURES:
+            name = f'{selector_prefix}_{m}'
+            path = os.path.join(OUTPUT_DIR, 'predictions', name + '.csv')
+            if not os.path.exists(path):
+                raise FileNotFoundError(f'{path}: train it with train_deep.py / train_rocket.py first')
+            preds = pd.read_csv(path)
+            chosen = evaluate(name, preds[preds.set == eval_set], metrics, split)
+            chosen = chosen[chosen.decision == decision]
+            display = family + SELECTOR_NAMES[m]
+            PALETTE[display] = SELECTOR_COLORS[m]
+            HATCH_OF[display] = HATCHES[i]
+            frames.append(chosen[['series', *MEASURES]].assign(algorithm=display))
+        if with_combination:
+            for name, df in combination_rows(eval_set, selector_prefix, family, static=(i == 0),
+                                             weightings=weightings):
+                HATCH_OF.setdefault(name, HATCHES[i] if measure_of(name) else '')
+                frames.append(df[['series', *MEASURES]].assign(algorithm=name))
     out = pd.concat(frames, ignore_index=True)
     n = out.groupby('algorithm').series.nunique()
     assert n.nunique() == 1, f'algorithms cover different series: {n.to_dict()}'
@@ -108,16 +130,20 @@ def plot(table, title, save_stem):
         order = table.groupby('algorithm')[m].median().sort_values(ascending=False).index
         sns.boxplot(data=table, x=m, y='algorithm', hue='algorithm', order=order, palette=PALETTE, dodge=False,
                     showfliers=False, showmeans=True, meanprops=MEAN_PROPS, ax=ax, legend=False)
+        for patch in ax.patches:  # hatch by row: the box's vertical centre is its position in `order`
+            row = int(round(patch.get_path().vertices[:, 1].mean()))
+            if 0 <= row < len(order) and HATCH_OF.get(order[row]):
+                patch.set_hatch(HATCH_OF[order[row]])
+                patch.set_edgecolor('#333333')
         for label in ax.get_yticklabels():
             text = label.get_text()
             label.set_fontsize(14)
-            special = text.startswith(('MS-', 'Static ')) or text in ('AvgEns', 'Oracle')
-            if special:
+            if measure_of(text) or text.startswith('Static ') or text in ('AvgEns', 'Oracle'):
                 label.set_weight('bold')
-            if text in SELECTOR_NAMES.values() or text == 'AvgEns' or text.startswith('Static '):
+            if measure_of(text):  # selectors and their top-k mixing: the selector's colour
+                label.set_color(SELECTOR_COLORS[measure_of(text)])
+            elif text == 'AvgEns' or text.startswith('Static '):
                 label.set_color(PALETTE[text])
-            elif text.startswith('MS-'):  # top-k mixing: same hue as its selector, darker than the box tint
-                label.set_color(SELECTOR_COLORS[next(m for m in MEASURES if text.startswith(SELECTOR_NAMES[m] + ' '))])
         ax.set_xlabel(MEASURE_NAMES[m], fontsize=16)
         ax.set_ylabel('')
         ax.set_xlim(0, 1)
@@ -139,13 +165,26 @@ def main(argv=None):
     p.add_argument('--tag', default='sqrtw-lr1e-3', help="'' for the untagged run")
     p.add_argument('--decision', choices=['vote', 'mean_prob'], default='vote')
     p.add_argument('--no-combination', action='store_true', help='leave out the top-k mixing and static rows')
+    p.add_argument('--weightings', nargs='+', choices=['average', 'vote'], default=['average', 'vote'],
+                   help='top-k weighting mechanisms to show (each with its best k on val)')
+    p.add_argument('--families', nargs='+', metavar='NAME=PREFIX',
+                   help='several selector families, e.g. ConvNet=convnet_w32_sqrtw-lr1e-3 (overrides --model/--tag)')
     args = p.parse_args(argv)
 
-    prefix = f'{args.model}_w{args.window_size}{"_" + args.tag if args.tag else ""}'
-    table = long_table(args.set, prefix, args.decision, with_combination=not args.no_combination)
+    if args.families:
+        families = [tuple(f.split('=', 1)) for f in args.families]
+        families = [(name + ' ', prefix) for name, prefix in families]
+        prefix = '_vs_'.join(name.strip() for name, _ in families)
+        selectors = ', '.join(f'{n.strip()} = {p}' + (' (hatched)' if i else '') for i, (n, p) in enumerate(families))
+    else:
+        prefix = f'{args.model}_w{args.window_size}{"_" + args.tag if args.tag else ""}'
+        families, selectors = [('', prefix)], prefix
+    table = long_table(args.set, families, args.decision, with_combination=not args.no_combination,
+                       weightings=args.weightings)
     n = table.series.nunique()
-    title = (f'Synthetic, {args.set} set ({n} series): selectors {prefix} trained on each measure (MS-<measure>: '
-             f'one detector, {args.decision}; MS-<measure> top-k: mix of the k highest-ranked detectors)')
+    title = (f'Synthetic, {args.set} set ({n} series): selectors {selectors} trained on each measure\n(MS-<measure>: '
+             f'one detector, {args.decision}; MS-<measure> avg|vote top-k: mix of the k detectors with the highest mean '
+             f'probability | vote share)')
     suffix = '' if args.no_combination else '_with_ensembles'
     stem = os.path.join(REPO_DIR, 'figures', 'model_selection',
                         f'boxplots_{args.set}_{prefix}_{args.decision}{suffix}')
