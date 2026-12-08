@@ -1,0 +1,259 @@
+"""
+Recompute VUS-PR, NDCG@k and aVUSi from the detector scores (S, DCM) and the labels (L, DL), for any dataset
+(settings_six, smd, asd), and write them in the column format of results/<dataset>/results.csv so the two can be
+compared with compare_recomputed_results.py.
+
+    python 3_metric_calculator/recompute_metrics.py --dataset asd                    # default k, w, M only
+    python 3_metric_calculator/recompute_metrics.py --dataset smd --grid reference   # every (k, w, M) in results/
+    python 3_metric_calculator/recompute_metrics.py --dataset settings_six --n-jobs 8 --series all
+
+Inputs (gitignored, fetched with 2_anomaly_detector/fetch_scores_from_hpc.sh and fetch_data_from_hpc.sh):
+    labels  <data_folder>/semisupervised/<s>.csv (+ .labels.csv)            Synthetic: one folder for all series
+            <data_folder>/<s>/semisupervised/<s>.csv (+ .labels.csv)        SMD, ASD: one folder per series
+    scores  <results>/<ds>/merged_results/<alg>/<s>.csv/anomaly-scores.csv (+ docker-algorithm-dimension-contribution.csv)
+            <results>/<ds>/scores/<alg>/<s>.csv (+ <s>.csv.dimension_contribution)   AvgEns on SMD/ASD
+            each may also be gzip-compressed (<file>.gz, see 2_anomaly_detector/compress_scores.py)
+Output:
+    <results>/<ds>/recomputed/<grid>/<alg>/<s>.csv   one row per (algorithm, series); existing files are skipped,
+                                                     so an interrupted run resumes where it stopped
+    <results>/<ds>/recomputed/<grid>/results.csv     all rows merged, same columns as results/<ds>/results.csv
+
+Grids:
+    default    the defaults in conf/config.yaml (parameter_sensitivity_analysis.datasets.<ds>.default_selected_*),
+               i.e. the values behind the ranking and Kendall-tau figures
+    reference  every (k, w) and (k, w, M) that has a column in results/<ds>/results.csv (one-at-a-time sweeps
+               around the defaults, Figs. 8 and 9)
+
+The metric code in metrics/ is used unchanged; computation times are machine-dependent and not compared.
+"""
+import argparse
+import contextlib
+import io
+import os
+import re
+import sys
+import time
+from multiprocessing import Pool
+
+CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
+REPO_DIR = os.path.dirname(CURRENT_DIR)
+
+ACC_COL = 'FFVUS_PR'
+NDCG_COL = 'INDEPENDENT_INTERPRETABILITY_NDCG_HIT_K_{k}_W_{w}_SCORE_WITH_SMOOTHING'
+AVUSI_COL = 'INTERPRETABILITY_CONDITIONAL_VOLUMN_PR_WITH_NDCG_HIT_K_{k}_W_{w}_M_{m}_SCORE_COMBINATION_WITH_SMOOTHING'
+NDCG_RE = re.compile(r'^INDEPENDENT_INTERPRETABILITY_NDCG_HIT_K_(\d+)_W_(\d+)_SCORE_WITH_SMOOTHING$')
+AVUSI_RE = re.compile(r'^INTERPRETABILITY_CONDITIONAL_VOLUMN_PR_WITH_NDCG_HIT_K_(\d+)_W_(\d+)_M_(\d+)'
+                      r'_SCORE_COMBINATION_WITH_SMOOTHING$')
+
+
+def reference_path(dataset):
+    return os.path.join(REPO_DIR, 'results', dataset, 'results.csv')
+
+
+def grid_from_columns(columns):
+    """(k, w) pairs and (k, w, M) triples that have a column in a results.csv header."""
+    ndcg = sorted({tuple(map(int, m.groups())) for c in columns if (m := NDCG_RE.match(c))})
+    avusi = sorted({tuple(map(int, m.groups())) for c in columns if (m := AVUSI_RE.match(c))})
+    return ndcg, avusi
+
+
+def default_grid(cfg):
+    k, w = cfg.default_selected_k, cfg.default_selected_smoothing_window
+    m = cfg.default_selected_n_interpretability_sensitivity_levels
+    return [(k, w)], [(k, w, m)]
+
+
+def series_files(data_folder, series):
+    """X (with L as last column) and DL paths of one series, for both data layouts."""
+    for base in (os.path.join(data_folder, 'semisupervised', series),
+                 os.path.join(data_folder, series, 'semisupervised', series)):
+        if os.path.exists(base + '.csv'):
+            return base + '.csv', base + '.labels.csv'
+    return None
+
+
+def _plain_or_gz(path):
+    """path, or path + '.gz' if only the compressed copy exists (compress_scores.py); pandas reads both."""
+    return path if os.path.exists(path) or not os.path.exists(path + '.gz') else path + '.gz'
+
+
+def score_files(results_dir, algorithm, series):
+    """S and DCM paths of one (algorithm, series), for both score layouts, plain or gzip-compressed."""
+    merged = os.path.join(results_dir, 'merged_results', algorithm, series + '.csv')
+    candidates = [
+        (os.path.join(merged, 'anomaly-scores.csv'), os.path.join(merged, 'docker-algorithm-dimension-contribution.csv')),
+        (os.path.join(results_dir, 'scores', algorithm, series + '.csv'),
+         os.path.join(results_dir, 'scores', algorithm, series + '.csv.dimension_contribution')),
+    ]
+    for s_path, dcm_path in candidates:
+        s_path, dcm_path = _plain_or_gz(s_path), _plain_or_gz(dcm_path)
+        if os.path.exists(s_path) and os.path.exists(dcm_path):
+            return s_path, dcm_path
+    return None
+
+
+def all_series(data_folder):
+    """Every series with labels in the data folder (both layouts)."""
+    names = set()
+    flat = os.path.join(data_folder, 'semisupervised')
+    if os.path.isdir(flat):
+        names |= {f[:-len('.labels.csv')] for f in os.listdir(flat) if f.endswith('.labels.csv')}
+    for d in os.listdir(data_folder) if os.path.isdir(data_folder) else []:
+        if os.path.exists(os.path.join(data_folder, d, 'semisupervised', d + '.labels.csv')):
+            names.add(d)
+    return sorted(names)
+
+
+# ── worker ───────────────────────────────────────────────────────────────────
+_STATE = {}
+
+
+def _init_worker(metric_cfg, ndcg_grid, avusi_grid, use_gpu):
+    if not use_gpu:
+        os.environ['CUDA_VISIBLE_DEVICES'] = ''
+    sys.path.insert(0, CURRENT_DIR)
+    import torch
+    torch.set_num_threads(1)
+    _STATE.update(cfg=metric_cfg, ndcg_grid=ndcg_grid, avusi_grid=avusi_grid)
+
+
+def _metric_kwargs(cfg, k, w, m=None):
+    """Metric arguments that make IndependentNDCG / AVUSI compute exactly one (k, w[, M]) combination."""
+    kw = dict(max_k=k, max_smoothing_window=w, k_slide=1, smoothing_window_slide=1, fix_k=True,
+              fix_smoothing_window=True, default_selected_k=k, default_selected_smoothing_window=w)
+    if m is not None:
+        kw.update(max_n_interpretability_sensitivity_levels=m, n_interpretability_sensitivity_levels_slide=1,
+                  fix_n_interpretability_sensitivity_levels=True,
+                  default_selected_n_interpretability_sensitivity_levels=m,
+                  vus_slope=cfg['vus_slope'], vus_n_thresholds=cfg['vus_n_thresholds'])
+    return kw
+
+
+def compute_one(task):
+    """All metrics of one (algorithm, series); writes one CSV row. Returns (task, status)."""
+    import numpy as np
+    import pandas as pd
+    from metrics.ffvus.ffvus_metrics import FFVUS
+    from metrics.interpretability_metrics import AVUSI, IndependentNDCG
+
+    algorithm, series, x_path, dl_path, s_path, dcm_path, out_path = task
+    cfg = _STATE['cfg']
+    L = pd.read_csv(x_path).iloc[:, -1].values
+    DL = pd.read_csv(dl_path, index_col=0).values
+    S = pd.read_csv(s_path, header=None).values.reshape(-1)
+    DCM = pd.read_csv(dcm_path, header=None).values
+    if not (len(L) == len(DL) == len(S) == len(DCM)):
+        return task, f'length mismatch L {len(L)} DL {len(DL)} S {len(S)} DCM {len(DCM)}'
+
+    row = {'test_batch_id': series + '.out', 'algorithm': algorithm}
+    t0 = time.time()
+    res = FFVUS(slope=cfg['vus_slope']).score(L, S)
+    row[ACC_COL], row[ACC_COL + '_computation_time'] = res['value'], res['computation_time']
+    for k, w in _STATE['ndcg_grid']:
+        res = IndependentNDCG(**_metric_kwargs(cfg, k, w)).score_for_different_k(S, DL, DCM)[(k, w)]
+        col = NDCG_COL.format(k=k, w=w)
+        row[col], row[col + '_computation_time'] = res['value'], res['computation_time']
+    for k, w, m in _STATE['avusi_grid']:
+        with contextlib.redirect_stdout(io.StringIO()):  # AVUSI prints one line per combination
+            res = AVUSI(**_metric_kwargs(cfg, k, w, m)).score_for_different_k(L, S, DL, DCM)[(k, w, m)]
+        col = AVUSI_COL.format(k=k, w=w, m=m)
+        row[col], row[col + '_computation_time'] = res['value'], res['computation_time']
+
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    tmp = out_path + '.tmp'
+    pd.DataFrame([row]).to_csv(tmp, index=False)
+    os.replace(tmp, out_path)  # a row file exists only when complete
+    return task, f'ok {time.time() - t0:.1f}s'
+
+
+# ── main ─────────────────────────────────────────────────────────────────────
+def parse_args(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('--dataset', required=True, help='settings_six, smd or asd (a key of datasets in the config)')
+    p.add_argument('--grid', choices=['default', 'reference'], default='default')
+    p.add_argument('--series', choices=['paper', 'all'], default='paper',
+                   help='paper: the series in results/<ds>/results.csv; all: every series with labels')
+    p.add_argument('--algorithms', nargs='+', help='default: the algorithms in results/<ds>/results.csv')
+    p.add_argument('--n-jobs', type=int, default=max(1, (os.cpu_count() or 2) // 2))
+    p.add_argument('--gpu', action='store_true',
+                   help='let FFVUS/AVUSI use CUDA (default: CPU, as in the tests). Forces --n-jobs 1: on 2026-12-08, '
+                        '12 workers sharing one GPU gave wrong VUS-PR/aVUSi for ~13%% of the Synthetic rows (up to '
+                        '0.08 off), while one GPU process and the CPU reproduced results/ exactly')
+    p.add_argument('--parallel-gpu', action='store_true',
+                   help='with --gpu, keep --n-jobs workers on the GPU (faster, but some VUS-PR/aVUSi values come out '
+                        'slightly wrong, see --gpu)')
+    p.add_argument('--config', default=os.path.join(REPO_DIR, 'conf', 'config.yaml'))
+    p.add_argument('--limit', type=int, help='only the first N series (smoke test)')
+    return p.parse_args(argv)
+
+
+def main(argv=None):
+    args = parse_args(argv)
+    if args.gpu and args.n_jobs != 1 and not args.parallel_gpu:
+        print(f'--gpu: using --n-jobs 1 instead of {args.n_jobs} (several workers on one GPU gave wrong values)')
+        args.n_jobs = 1
+    import pandas as pd
+    from omegaconf import OmegaConf
+
+    config_path = args.config if os.path.exists(args.config) else args.config + '.example'
+    config = OmegaConf.load(config_path)
+    config.mts_running_dataset = args.dataset
+    data_folder = os.path.join(REPO_DIR, config.data_folder)
+    results_dir = os.path.dirname(os.path.join(REPO_DIR, config.merge_results.results_path))
+    cfg = config.parameter_sensitivity_analysis.datasets[args.dataset]
+    metric_cfg = {'vus_slope': cfg.vus_slope, 'vus_n_thresholds': cfg.vus_n_thresholds}
+
+    reference = pd.read_csv(reference_path(args.dataset))
+    ndcg_grid, avusi_grid = (default_grid(cfg) if args.grid == 'default'
+                             else grid_from_columns(reference.columns))
+    algorithms = args.algorithms or sorted(reference['algorithm'].unique())
+    series = (sorted(s[:-len('.out')] for s in reference['test_batch_id'].unique()) if args.series == 'paper'
+              else all_series(data_folder))
+    if args.limit:
+        series = series[:args.limit]
+    out_dir = os.path.join(results_dir, 'recomputed', args.grid)
+
+    print(f'Config: {os.path.relpath(config_path, REPO_DIR)} | dataset {args.dataset} | grid {args.grid}: '
+          f'{len(ndcg_grid)} NDCG, {len(avusi_grid)} aVUSi combinations')
+    print(f'{len(algorithms)} algorithms x {len(series)} series -> {os.path.relpath(out_dir, REPO_DIR)}')
+
+    tasks, skipped, missing = [], 0, []
+    for s in series:
+        labels = series_files(data_folder, s)
+        for alg in algorithms:
+            out_path = os.path.join(out_dir, alg, s + '.csv')
+            if os.path.exists(out_path):
+                skipped += 1
+                continue
+            scores = score_files(results_dir, alg, s)
+            if labels is None or scores is None:
+                missing.append(f'{alg}/{s}: no {"labels" if labels is None else "scores"}')
+                continue
+            tasks.append((alg, s, *labels, *scores, out_path))
+    print(f'{len(tasks)} to compute, {skipped} already done, {len(missing)} without inputs')
+    for m in missing[:10]:
+        print('  missing', m)
+
+    failed = []
+    if tasks:
+        with Pool(args.n_jobs, initializer=_init_worker,
+                  initargs=(metric_cfg, ndcg_grid, avusi_grid, args.gpu)) as pool:
+            for i, (task, status) in enumerate(pool.imap_unordered(compute_one, tasks), 1):
+                if not status.startswith('ok'):
+                    failed.append((task[0], task[1], status))
+                print(f'[{i}/{len(tasks)}] {task[0]} {task[1]}: {status}', flush=True)
+
+    rows = [pd.read_csv(os.path.join(out_dir, alg, s + '.csv'))
+            for alg in algorithms for s in series if os.path.exists(os.path.join(out_dir, alg, s + '.csv'))]
+    if rows:
+        merged = pd.concat(rows, ignore_index=True)
+        merged['dataset'] = args.dataset
+        merged.to_csv(os.path.join(out_dir, 'results.csv'), index=False)
+        print(f'Merged {len(merged)} rows into {os.path.relpath(os.path.join(out_dir, "results.csv"), REPO_DIR)}')
+    for f in failed:
+        print('FAILED', *f)
+    return 1 if failed or missing else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
