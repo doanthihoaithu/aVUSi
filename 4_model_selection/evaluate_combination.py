@@ -15,6 +15,8 @@ so k = 1 gives back the chosen detector and uniform weights over the 10 detector
     python 4_model_selection/evaluate_combination.py --set test --from-val      # best (weighting, k) per selector on val
     python 4_model_selection/evaluate_combination.py --set val --selectors static_AVUSI --weightings average
                                      # baseline: uniform mix of the k detectors with the best train mean of AVUSI
+    python 4_model_selection/evaluate_combination.py --set test --selectors avgens_d5 --weightings average --k 5
+                                     # baseline: AvgEns over the d5 subset of common.DETECTOR_SUBSETS (AvgEns-5)
 
 Outputs (tracked): results/settings_six/model_selection/combination/<set>/<selector>__<weighting>_k<k>.csv (one row per
 series; existing files are skipped) and combination_summary.csv (every file, both sets).
@@ -33,7 +35,7 @@ import pandas as pd
 
 MODULE_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, MODULE_DIR)
-from common import DETECTORS, LABEL_METRICS, OUTPUT_DIR, REPO_DIR, SERIES_DIR  # noqa: E402
+from common import DETECTOR_SUBSETS, DETECTORS, LABEL_METRICS, OUTPUT_DIR, REPO_DIR, SERIES_DIR  # noqa: E402
 
 # 3_metric_calculator first: both folders have a utils.py, and metrics/ needs the 3_metric_calculator one.
 sys.path.insert(0, os.path.join(REPO_DIR, '2_anomaly_detector'))
@@ -113,9 +115,20 @@ def static_weights(metric):
     return pd.DataFrame([values] * len(split), index=split.index, columns=DETECTORS), split['set']
 
 
+def subset_weights(subset):
+    """Baseline without a selector ('avgens_<subset>'): uniform weights over a named detector subset (common.py), i.e.
+    AvgEns restricted to it; run with k = the subset size. Same S/DCM as build_avg_ens_scores.py --detectors."""
+    detectors = DETECTOR_SUBSETS[subset]
+    split = pd.read_csv(os.path.join(OUTPUT_DIR, 'split.csv')).set_index('series')
+    values = np.array([1.0 if d in detectors else 0.0 for d in DETECTORS])
+    return pd.DataFrame([values] * len(split), index=split.index, columns=DETECTORS), split['set']
+
+
 def selector_weights(selector, weighting):
     if selector.startswith('static_'):
         return static_weights(selector[len('static_'):])
+    if selector.startswith('avgens_'):
+        return subset_weights(selector[len('avgens_'):])
     preds = pd.read_csv(os.path.join(OUTPUT_DIR, 'predictions', selector + '.csv')).set_index('series')
     prefix = 'prob_' if weighting == 'average' else 'vote_'
     return preds[[prefix + d for d in DETECTORS]].set_axis(DETECTORS, axis=1), preds['set']
@@ -163,6 +176,7 @@ def summarise():
     df = pd.concat([pd.read_csv(f) for f in files], ignore_index=True)
     summary = df.groupby(['set', 'selector', 'weighting', 'k'])[MEASURES].mean().reset_index()
     summary['label_metric'] = summary.selector.str.rsplit('_', n=1).str[-1].replace({'PR': 'VUS_PR'})
+    summary.loc[summary.selector.str.startswith('avgens_'), 'label_metric'] = ''  # no label metric: fixed subset
     summary.to_csv(os.path.join(OUTPUT_DIR, 'combination_summary.csv'), index=False)
     return summary
 

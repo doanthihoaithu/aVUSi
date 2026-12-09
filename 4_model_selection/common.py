@@ -10,6 +10,15 @@ DATASET = 'settings_six'
 DETECTORS = ['cblof', 'auto_encoder', 'copod', 'denoising_auto_encoder', 'encdec_ad',
              'hbos', 'omni_anomaly', 'random_black_forest', 'tran_ad', 'mtad_gat']
 
+# Named detector subsets: the classes of the reduced selectors (extract_train_subset.py, train_deep.py --train-subset)
+# and the AvgEns/Oracle over them (evaluate_combination.py avgens_<name>, plot_selection_boxplots.py --subset).
+DETECTOR_SUBSETS = {
+    'd5': ['auto_encoder', 'encdec_ad', 'hbos', 'random_black_forest', 'tran_ad'],
+    # 'no dominant': without TranAD, RBF and AE (the most frequent labels); of the 21 sets of 5 of the other 7
+    # detectors, the one whose smallest train class is the largest over the three labels (60 series, max/min <= 4.2)
+    'd5nd': ['cblof', 'copod', 'denoising_auto_encoder', 'encdec_ad', 'omni_anomaly'],
+}
+
 # Label metric short name -> column in the recomputed results (defaults k = 5, w = 10, M = 50).
 LABEL_METRICS = {
     'VUS_PR': 'FFVUS_PR',

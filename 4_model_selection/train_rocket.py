@@ -1,14 +1,17 @@
 """
-ROCKET selector (MODEL_SELECTION_PLAN.md, M4): MiniRocket (10,000 kernels, multivariate) features of each window and a
+ROCKET selector (MODEL_SELECTION_PLAN.md, M4): MiniRocket (1,000 kernels by default, multivariate) features of each window and a
 linear softmax classifier on them. 3-MSAD used StandardScaler(with_mean=False) + SGDClassifier(log_loss, one-vs-rest,
 partial_fit); here that diverged (val accuracy jumping between 0.0001 and 0.46 across passes) and its predict_proba
 gave NaN when every one-vs-rest score saturated, so the classifier is a multinomial logistic regression in PyTorch
 (full standardisation, Adam, the class weights of train_deep.py, epoch chosen on val window accuracy, fixed seeds).
 
     python 4_model_selection/train_rocket.py --window-size 32 --label AVUSI [--class-weights sqrt] [--tag ...]
+           [--num-kernels 1000]
 
-The MiniRocket features of all windows are computed once and cached (gitignored, ~11 GB for w = 32):
-    4_model_selection/data/settings_six/rocket_w<w>_features.npy   (N, ~9996) float32, window order of windows_w<w>.npz
+The MiniRocket features of all windows are computed once and cached (gitignored, ~11 GB for w = 32 and
+10,000 kernels, ~1 GB for 1,000):
+    4_model_selection/data/settings_six/rocket_w<w>[_k<num_kernels>]_features.npy   (N, F) float32, window order of
+    windows_w<w>.npz
 Outputs: as train_deep.py — training/rocket_w<w>[_<tag>]_<label>.csv, predictions/rocket_w<w>[_<tag>]_<label>.csv,
 weights/rocket_w<w>[_<tag>]_<label>.pt (gitignored).
 """
@@ -27,13 +30,14 @@ from train_deep import class_weights, load_data, series_predictions  # noqa: E40
 CHUNK = 20000
 
 
-def features_path(window_size):
-    return os.path.join(WINDOWS_DIR, f'rocket_w{window_size}_features.npy')
+def features_path(window_size, num_kernels=10000):
+    suffix = '' if num_kernels == 10000 else f'_k{num_kernels}'  # 10,000: the original cache name
+    return os.path.join(WINDOWS_DIR, f'rocket_w{window_size}{suffix}_features.npy')
 
 
-def rocket_features(X, window_size, seed, n_jobs, fit_size=10000):
+def rocket_features(X, window_size, seed, n_jobs, num_kernels=1000, fit_size=10000):
     """MiniRocket features of every window, cached on disk; the kernels are fitted on a random subset."""
-    path = features_path(window_size)
+    path = features_path(window_size, num_kernels)
     if os.path.exists(path):
         F = np.load(path, mmap_mode='r')
         if F.shape[0] == len(X):
@@ -41,7 +45,7 @@ def rocket_features(X, window_size, seed, n_jobs, fit_size=10000):
     from sktime.transformations.panel.rocket import MiniRocketMultivariate
     rng = np.random.default_rng(seed)
     t0 = time.time()
-    rocket = MiniRocketMultivariate(num_kernels=10000, random_state=seed, n_jobs=n_jobs)
+    rocket = MiniRocketMultivariate(num_kernels=num_kernels, random_state=seed, n_jobs=n_jobs)
     rocket.fit(X[rng.choice(len(X), min(fit_size, len(X)), replace=False)])
     first = np.asarray(rocket.transform(X[:2]), dtype=np.float32)
     tmp = path[:-len('.npy')] + '.tmp.npy'
@@ -93,11 +97,14 @@ def main(argv=None):
     p.add_argument('--tag', default='')
     p.add_argument('--seed', type=int, default=42)
     p.add_argument('--n-jobs', type=int, default=12)
+    p.add_argument('--num-kernels', type=int, default=1000,
+                   help='MiniRocket features (rounded down to a multiple of 84). 1,000 matched 10,000 on val within '
+                        '0.005 for every label at a tenth of the cache size')
     args = p.parse_args(argv)
     name = f'rocket_w{args.window_size}{"_" + args.tag if args.tag else ""}_{args.label}'
 
     split, X, y, window_set, series_index = load_data(args.window_size, args.label)
-    F = rocket_features(X, args.window_size, args.seed, args.n_jobs)
+    F = rocket_features(X, args.window_size, args.seed, args.n_jobs, args.num_kernels)
     rng = np.random.default_rng(args.seed)
     train_idx = np.flatnonzero(window_set == 'train')
     val_idx = np.flatnonzero(window_set == 'val')

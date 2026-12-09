@@ -7,14 +7,26 @@ by median, white dots = means.
     python 4_model_selection/plot_selection_boxplots.py                       # test set, ConvNet w=32, vote
     python 4_model_selection/plot_selection_boxplots.py --set val --decision mean_prob
     python 4_model_selection/plot_selection_boxplots.py --families ConvNet=convnet_w32_sqrtw-lr1e-3 \
-        ROCKET=rocket_w32_sqrtw-wd1e-2                          # several selector families in one figure (hatched 2nd)
+        ROCKET=rocket_w32_sqrtw-wd1e-2-k1000                    # several selector families in one figure (hatched 2nd)
+    python 4_model_selection/plot_selection_boxplots.py --manuscript    # ConvNet, avg-k only, VUS-PR and NDCG panels,
+                                                                        # no static mix, no title
+    python 4_model_selection/plot_selection_boxplots.py --manuscript --horizontal   # panels stacked, names on x
+    python 4_model_selection/plot_selection_boxplots.py --tag d5-sqrtw-lr1e-3 --subset d5 --no-static --horizontal
+                                     # 5-class selectors: only their 5 detectors, AvgEns and Oracle over those 5
+    python 4_model_selection/plot_selection_boxplots.py --panels VUS_PR NDCG   # no aVUSi panel; adds _VUS_PR-NDCG
+                                                                              # to the file name
+    python 4_model_selection/plot_selection_boxplots.py --tag d5-sqrtw-lr1e-3 --subset d5 --no-static --horizontal \
+        --weightings average --test-subset d5_ratio3_seed0   # all panels on the union of the balanced test subsets
+                                                             # (--test-subset-label AVUSI: only the aVUSi-balanced one)
 
 Inputs: results/settings_six/model_selection/{metrics,split}.csv and predictions/<model>_w<w>[_<tag>]_<label>.csv
-Output: figures/model_selection/boxplots_<set>_<prefix or families>_<decision>[_with_ensembles].{pdf,png}
+Output: figures/model_selection/boxplots_<set>_<pool>_<prefix or families>_<decision>[_with_ensembles][_horizontal].{pdf,png}
+        with <pool> the detector pool of the figure: d10 (all detectors) or the --subset name (d5); --name overrides it.
 """
 import argparse
 import os
 import sys
+import textwrap
 
 import matplotlib
 
@@ -24,7 +36,7 @@ import pandas as pd  # noqa: E402
 import seaborn as sns  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import DETECTORS, LABEL_METRICS, OUTPUT_DIR, REPO_DIR  # noqa: E402
+from common import DETECTOR_SUBSETS, DETECTORS, LABEL_METRICS, OUTPUT_DIR, REPO_DIR  # noqa: E402
 from evaluate_selection import evaluate  # noqa: E402
 
 MEASURES = list(LABEL_METRICS)
@@ -45,10 +57,11 @@ PALETTE = {**{n: '#CCCCCC' for n in DETECTOR_NAMES.values()}, 'AvgEns': '#FF7133
 MEAN_PROPS = {'marker': 'o', 'markerfacecolor': 'white', 'markeredgecolor': 'black', 'markersize': '4'}
 HATCHES = ['', '///', '...', 'xx']  # per selector family, in the order given
 HATCH_OF = {}  # display name -> hatch
+TITLE_FONTSIZE = 11
 
 
 def measure_of(name):
-    """Label metric of a selector row ('[<family> ]MS-<measure>[ top-k]'), or None."""
+    """Label metric of a selector row ('[<family> ]MS-<measure>[ avg-k|vote-k]'), or None."""
     return next((m for m in MEASURES if SELECTOR_NAMES[m] in name.split()), None)
 
 
@@ -75,7 +88,7 @@ def combination_rows(eval_set, selector_prefix, family='', static=True, weightin
                 continue
             # ties -> larger k (with vote weights k = 2 and k = 3 are often identical)
             best = g.sort_values([m, 'k'], ascending=[False, False]).iloc[0]
-            name = f'{family}{SELECTOR_NAMES[m]} {WEIGHTING_NAMES[wt]} top-{best.k}'
+            name = f'{family}{SELECTOR_NAMES[m]} {WEIGHTING_NAMES[wt]}-{best.k}'
             PALETTE[name] = ENSEMBLE_COLORS[wt][m]
             out.append((name, load(best)))
     g = val[val.selector.str.startswith('static_')]
@@ -89,16 +102,34 @@ def combination_rows(eval_set, selector_prefix, family='', static=True, weightin
     return out
 
 
-def long_table(eval_set, families, decision, with_combination=True, weightings=('average', 'vote')):
+def avg_ens_rows(eval_set, metrics, subset):
+    """Per-series AvgEns of a configuration: the paper AvgEns over the 10 detectors (metrics.csv) or, for a named
+    detector subset, the AvgEns over it (evaluate_combination.py avgens_<subset>)."""
+    if subset is None:
+        return metrics[metrics.algorithm == 'avg_ens'][['series', *MEASURES]]
+    n = len(DETECTOR_SUBSETS[subset])
+    path = os.path.join(OUTPUT_DIR, 'combination', eval_set, f'avgens_{subset}__average_k{n}.csv')
+    if not os.path.exists(path):
+        raise FileNotFoundError(f'{path}: run evaluate_combination.py --set {eval_set} --selectors avgens_{subset} '
+                                f'--weightings average --k {n} first')
+    return pd.read_csv(path)[['series', *MEASURES]]
+
+
+def long_table(eval_set, families, decision, with_combination=True, weightings=('average', 'vote'), static=True,
+               subset=None):
     """series, algorithm (display name), VUS_PR, NDCG, AVUSI on one set; Oracle is per measure (max over detectors).
-    families: [(display prefix, selector prefix)]; the display prefix is '' when there is one family."""
+    families: [(display prefix, selector prefix)]; the display prefix is '' when there is one family.
+    subset: name in common.DETECTOR_SUBSETS for selectors trained on that subset only: the base detectors, AvgEns and
+    Oracle are then those of the subset (the other detectors are left out of the figure)."""
+    detectors = DETECTOR_SUBSETS[subset] if subset else DETECTORS
     metrics = pd.read_csv(os.path.join(OUTPUT_DIR, 'metrics.csv'))
     split = pd.read_csv(os.path.join(OUTPUT_DIR, 'split.csv'))
     metrics = metrics[metrics.set == eval_set]
-    base = metrics[metrics.algorithm.isin(DETECTORS + ['avg_ens'])].copy()
-    base['algorithm'] = base.algorithm.map({**DETECTOR_NAMES, 'avg_ens': 'AvgEns'})
-    oracle = metrics[metrics.algorithm.isin(DETECTORS)].groupby('series', as_index=False)[MEASURES].max()
-    frames = [base[['series', 'algorithm', *MEASURES]], oracle.assign(algorithm='Oracle')]
+    base = metrics[metrics.algorithm.isin(detectors)].copy()
+    base['algorithm'] = base.algorithm.map(DETECTOR_NAMES)
+    oracle = metrics[metrics.algorithm.isin(detectors)].groupby('series', as_index=False)[MEASURES].max()
+    frames = [base[['series', 'algorithm', *MEASURES]], avg_ens_rows(eval_set, metrics, subset).assign(algorithm='AvgEns'),
+              oracle.assign(algorithm='Oracle')]
     for i, (family, selector_prefix) in enumerate(families):
         for m in MEASURES:
             name = f'{selector_prefix}_{m}'
@@ -113,7 +144,7 @@ def long_table(eval_set, families, decision, with_combination=True, weightings=(
             HATCH_OF[display] = HATCHES[i]
             frames.append(chosen[['series', *MEASURES]].assign(algorithm=display))
         if with_combination:
-            for name, df in combination_rows(eval_set, selector_prefix, family, static=(i == 0),
+            for name, df in combination_rows(eval_set, selector_prefix, family, static=static and i == 0,
                                              weightings=weightings):
                 HATCH_OF.setdefault(name, HATCHES[i] if measure_of(name) else '')
                 frames.append(df[['series', *MEASURES]].assign(algorithm=name))
@@ -123,33 +154,56 @@ def long_table(eval_set, families, decision, with_combination=True, weightings=(
     return out
 
 
-def plot(table, title, save_stem):
+def plot(table, title, save_stem, panels=MEASURES, horizontal=False):
+    """One panel per measure, boxes sorted by median. Default: panels side by side, boxes horizontal (names on the
+    y axis). horizontal=True: panels stacked, boxes vertical with names along the x axis (as Fig. 2 of the paper)."""
     n_rows = table.algorithm.nunique()
-    fig, axes = plt.subplots(1, 3, figsize=(19, 0.48 * n_rows + 1), sharey=False)
-    for ax, m in zip(axes, MEASURES):
+    if horizontal:
+        size = [0.42 * n_rows + 1.5, 3.6 * len(panels)]
+    else:
+        size = [6.3 * len(panels), 0.48 * n_rows + 1]
+    if title:  # wrap to the figure width, so a long title does not widen the saved (tight) figure, and add its height
+        title = '\n'.join(textwrap.fill(line, int(size[0] * 8.5 * 15 / TITLE_FONTSIZE)) for line in title.split('\n'))
+        size[1] += 0.3 * TITLE_FONTSIZE / 15 * (title.count('\n') + 1)
+    fig, axes = plt.subplots(*((len(panels), 1) if horizontal else (1, len(panels))), figsize=size, squeeze=False)
+    axes = axes[:, 0] if horizontal else axes[0]
+    for ax, m in zip(axes, panels):
         order = table.groupby('algorithm')[m].median().sort_values(ascending=False).index
-        sns.boxplot(data=table, x=m, y='algorithm', hue='algorithm', order=order, palette=PALETTE, dodge=False,
+        xy = dict(x='algorithm', y=m) if horizontal else dict(x=m, y='algorithm')
+        sns.boxplot(data=table, **xy, hue='algorithm', order=order, palette=PALETTE, dodge=False,
                     showfliers=False, showmeans=True, meanprops=MEAN_PROPS, ax=ax, legend=False)
-        for patch in ax.patches:  # hatch by row: the box's vertical centre is its position in `order`
-            row = int(round(patch.get_path().vertices[:, 1].mean()))
+        for patch in ax.patches:  # hatch by row: the box's centre along the category axis is its position in `order`
+            row = int(round(patch.get_path().vertices[:, 0 if horizontal else 1].mean()))
             if 0 <= row < len(order) and HATCH_OF.get(order[row]):
                 patch.set_hatch(HATCH_OF[order[row]])
                 patch.set_edgecolor('#333333')
-        for label in ax.get_yticklabels():
+        labels = ax.get_xticklabels() if horizontal else ax.get_yticklabels()
+        for label in labels:
             text = label.get_text()
-            label.set_fontsize(14)
+            label.set_fontsize(13 if horizontal else 14)
             if measure_of(text) or text.startswith('Static ') or text in ('AvgEns', 'Oracle'):
                 label.set_weight('bold')
             if measure_of(text):  # selectors and their top-k mixing: the selector's colour
                 label.set_color(SELECTOR_COLORS[measure_of(text)])
             elif text == 'AvgEns' or text.startswith('Static '):
                 label.set_color(PALETTE[text])
-        ax.set_xlabel(MEASURE_NAMES[m], fontsize=16)
-        ax.set_ylabel('')
-        ax.set_xlim(0, 1)
-        ax.grid(axis='x', alpha=0.3)
-    axes[0].set_ylabel('Detector / ensemble / selector', fontsize=14)
-    fig.suptitle(title, fontsize=15)
+        if horizontal:
+            plt.setp(labels, rotation=60, ha='right', rotation_mode='anchor')
+            ax.set_ylabel(MEASURE_NAMES[m], fontsize=16)
+            ax.set_xlabel('')
+            ax.set_ylim(0, 1)
+            ax.grid(axis='y', alpha=0.3)
+        else:
+            ax.set_xlabel(MEASURE_NAMES[m], fontsize=16)
+            ax.set_ylabel('')
+            ax.set_xlim(0, 1)
+            ax.grid(axis='x', alpha=0.3)
+    if horizontal:
+        axes[-1].set_xlabel('Detector / ensemble / selector', fontsize=14)
+    else:
+        axes[0].set_ylabel('Detector / ensemble / selector', fontsize=14)
+    if title:
+        fig.suptitle(title, fontsize=TITLE_FONTSIZE)
     fig.tight_layout()
     os.makedirs(os.path.dirname(save_stem), exist_ok=True)
     for ext in ('pdf', 'png'):
@@ -169,7 +223,28 @@ def main(argv=None):
                    help='top-k weighting mechanisms to show (each with its best k on val)')
     p.add_argument('--families', nargs='+', metavar='NAME=PREFIX',
                    help='several selector families, e.g. ConvNet=convnet_w32_sqrtw-lr1e-3 (overrides --model/--tag)')
+    p.add_argument('--panels', nargs='+', choices=MEASURES, default=MEASURES, help='measures to draw, one panel each')
+    p.add_argument('--no-static', action='store_true', help='leave out the static top-k mix')
+    p.add_argument('--subset', choices=sorted(DETECTOR_SUBSETS),
+                   help='selectors trained on this detector subset (e.g. d5): show only its detectors, with AvgEns '
+                        'and Oracle over them')
+    p.add_argument('--test-subset', metavar='NAME',
+                   help='class-balanced test subsets (extract_test_subset.py, e.g. d5_ratio3_seed0): every panel uses '
+                        'the union of the subsets balanced on each label metric; adds _bal-<NAME> to the file name')
+    p.add_argument('--test-subset-label', choices=MEASURES,
+                   help='with --test-subset: only the subset balanced on this label metric instead of the union; '
+                        'adds -<LABEL> to the file name')
+    p.add_argument('--no-title', action='store_true')
+    p.add_argument('--horizontal', action='store_true',
+                   help='panels stacked, vertical boxes with names along the x axis; adds _horizontal to the file name')
+    p.add_argument('--name', help='output file stem under figures/model_selection/ (default: built from the options)')
+    p.add_argument('--manuscript', action='store_true',
+                   help='= --weightings average --panels VUS_PR NDCG --no-static --no-title '
+                        '--name boxplots_test_convnet_selection_manuscript (ConvNet defaults)')
     args = p.parse_args(argv)
+    if args.manuscript:
+        args.weightings, args.panels, args.no_static, args.no_title = ['average'], ['VUS_PR', 'NDCG'], True, True
+        args.name = args.name or f'boxplots_{args.set}_{args.model}_selection_manuscript'
 
     if args.families:
         families = [tuple(f.split('=', 1)) for f in args.families]
@@ -180,15 +255,41 @@ def main(argv=None):
         prefix = f'{args.model}_w{args.window_size}{"_" + args.tag if args.tag else ""}'
         families, selectors = [('', prefix)], prefix
     table = long_table(args.set, families, args.decision, with_combination=not args.no_combination,
-                       weightings=args.weightings)
+                       weightings=args.weightings, static=not args.no_static, subset=args.subset)
+    if args.test_subset:  # one set of series for every panel: the union of the per-label-metric balanced subsets
+        if args.set != 'test':
+            p.error('--test-subset needs --set test')
+        subsets = pd.read_csv(os.path.join(OUTPUT_DIR, 'test_subsets', args.test_subset + '.csv'))
+        if args.test_subset_label:
+            subsets = subsets[subsets.label_metric == args.test_subset_label]
+        table = table[table.series.isin(subsets.series)]
+    elif args.test_subset_label:
+        p.error('--test-subset-label needs --test-subset')
     n = table.series.nunique()
-    title = (f'Synthetic, {args.set} set ({n} series): selectors {selectors} trained on each measure\n(MS-<measure>: '
-             f'one detector, {args.decision}; MS-<measure> avg|vote top-k: mix of the k detectors with the highest mean '
-             f'probability | vote share)')
+    pool_tag = args.subset or f'd{len(DETECTORS)}'  # detector pool in the file name: d10, d5, ...
+    pool = (f'{len(DETECTOR_SUBSETS[args.subset])} detectors '
+            f'({", ".join(DETECTOR_NAMES[d] for d in DETECTOR_SUBSETS[args.subset])})' if args.subset
+            else f'{len(DETECTORS)} detectors')
+    mixing = {'average': 'avg-k: mix of the k detectors with the highest mean probability',
+              'vote': 'vote-k: mix of the k detectors with the highest vote share'}
+    mixing = '' if args.no_combination else ''.join(f'; MS-<measure> {mixing[w]}' for w in args.weightings)
+    series_desc = f'{n} series'
+    if args.test_subset:
+        series_desc += (f': subset balanced on the {MEASURE_NAMES[args.test_subset_label]} label ({args.test_subset})'
+                        if args.test_subset_label else
+                        f': union of the subsets balanced on each label ({args.test_subset})')
+    title = (f'Synthetic, {args.set} set ({series_desc}), {pool}: selectors {selectors} trained on each measure\n'
+             f'(AvgEns and Oracle over the same detectors; MS-<measure>: one detector, {args.decision}{mixing})')
     suffix = '' if args.no_combination else '_with_ensembles'
     stem = os.path.join(REPO_DIR, 'figures', 'model_selection',
-                        f'boxplots_{args.set}_{prefix}_{args.decision}{suffix}')
-    plot(table, title, stem)
+                        args.name or f'boxplots_{args.set}_{pool_tag}_{prefix}_{args.decision}{suffix}')
+    if not args.name and set(args.panels) != set(MEASURES):  # fewer panels: do not overwrite the full figure
+        stem += '_' + '-'.join(m for m in MEASURES if m in args.panels)
+    if not args.name and args.test_subset:
+        stem += f'_bal-{args.test_subset}' + (f'-{args.test_subset_label}' if args.test_subset_label else '')
+    if args.horizontal:
+        stem += '_horizontal'
+    plot(table, None if args.no_title else title, stem, panels=args.panels, horizontal=args.horizontal)
     means = table.groupby('algorithm')[MEASURES].mean().sort_values('AVUSI', ascending=False)
     print(means.rename(columns=MEASURE_NAMES).round(3).to_string())
     print(f'Saved {os.path.relpath(stem, REPO_DIR)}.pdf and .png')

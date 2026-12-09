@@ -20,19 +20,42 @@ python 4_model_selection/evaluate_baselines.py              # baselines       ->
 python 4_model_selection/train_deep.py --model convnet --window-size 32 --label AVUSI \
        --class-weights sqrt --lr 1e-3 --tag sqrtw-lr1e-3     # selector        -> predictions/, training/
 python 4_model_selection/train_rocket.py --window-size 32 --label AVUSI --class-weights sqrt --weight-decay 1e-2 \
-       --tag sqrtw-wd1e-2                                   # ROCKET selector (MiniRocket features cached, 11 GB)
+       --tag sqrtw-wd1e-2-k1000                             # ROCKET selector (1,000 kernels, features cached, 1 GB)
 python 4_model_selection/evaluate_selection.py --set val     # chosen detector's measures vs baselines
 python 4_model_selection/evaluate_combination.py --set val   # top-k mixing, measures recomputed (GPU, ~5 s/series)
 python 4_model_selection/evaluate_combination.py --set test --from-val
 python 4_model_selection/plot_selection_boxplots.py --families ConvNet=convnet_w32_sqrtw-lr1e-3 \
-       ROCKET=rocket_w32_sqrtw-wd1e-2                         # boxplots -> figures/model_selection/
+       ROCKET=rocket_w32_sqrtw-wd1e-2-k1000                   # boxplots -> figures/model_selection/
 ```
+
+Selectors over a subset of 5 detectors (`common.DETECTOR_SUBSETS`: `d5` = AE, EncDec, HBOS, RBF, TranAD; `d5nd` =
+CBLOF, COPOD, DAE, EncDec, OmniAnomaly, without the dominant TranAD/RBF/AE). Each figure is about one detector pool:
+its base detectors, the AvgEns and the Oracle over the same detectors, its selectors and their top-k mixing.
+
+```bash
+python 4_model_selection/extract_train_subset.py --detectors auto_encoder encdec_ad hbos random_black_forest tran_ad
+python 4_model_selection/train_deep.py --model convnet --window-size 32 --label AVUSI --class-weights sqrt --lr 1e-3 \
+       --tag d5-sqrtw-lr1e-3 --train-subset d5_AE-EncDec-HBOS-RBF-TranAD_eps0.01   # 5 classes
+python 4_model_selection/evaluate_combination.py --set test --selectors avgens_d5 --weightings average --k 5  # AvgEns-5
+python 2_anomaly_detector/build_avg_ens_scores.py --missing --name avg_ens_d5 \
+       --detectors auto_encoder encdec_ad hbos random_black_forest tran_ad   # its S/DCM (gitignored, ~820 MB)
+python 4_model_selection/extract_test_subset.py --subset d5                   # class-balanced test subsets
+python 4_model_selection/plot_selection_boxplots.py --tag d5-sqrtw-lr1e-3 --subset d5 --no-static --horizontal \
+       --weightings average [--panels VUS_PR NDCG] [--test-subset d5_ratio3_seed0 [--test-subset-label AVUSI]]
+```
+
+Figure names: `boxplots_<set>_<pool>_<selectors>_<decision>[_with_ensembles][_<panels>][_bal-<subset>[-<label>]]`
+`[_horizontal]`, with `<pool>` = `d10` (all detectors), `d5` or `d5nd`.
 
 | Output | Tracked | Content |
 |---|---|---|
 | `results/settings_six/model_selection/split.csv` | yes | per series: `set` (train 778 / val 195 / test 417), `label_<VUS_PR\|NDCG\|AVUSI>` (detector name), `_id` (class index in `common.DETECTORS`), `n_tied_*` |
 | `results/settings_six/model_selection/metrics.csv` | yes | per (series, algorithm), 11 algorithms incl. AvgEns: `VUS_PR`, `NDCG`, `AVUSI` at k = 5, w = 10, M = 50 — the lookup table for evaluating selections |
 | `results/settings_six/model_selection/baselines_{per_series,summary}.csv` | yes | val/test values of single detectors, best-on-train, AvgEns, random (expectation) and the per-measure oracles |
+| `results/settings_six/model_selection/train_subsets/<name>/` | yes | labels among a detector subset per label metric (near-ties dropped, optionally undersampled), class counts |
+| `results/settings_six/model_selection/test_subsets/<subset>_ratio<r>_seed<s>.csv` | yes | per label metric, the test series of a class-balanced subset (each class ≤ r × the smallest, random) |
+| `results/settings_six/model_selection/combination/<set>/avgens_<subset>__average_k5.csv` | yes | measures of the AvgEns over a detector subset |
+| `2_anomaly_detector/results/settings_six/merged_results/avg_ens_<subset>/` | no | S and DCM of that AvgEns (gzip), from `build_avg_ens_scores.py --detectors` |
 | `4_model_selection/data/settings_six/windows_w<w>.npz` | no (366 MB for w = 32) | `X` (N, d, w) float32 z-normalised windows, `series_index`, `start`, `series` |
 
 Labels: argmax over the 10 base detectors, ties to the first in `common.DETECTORS`. Split: train/val stratified on
