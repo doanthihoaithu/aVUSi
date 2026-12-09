@@ -8,6 +8,9 @@ the test set) and fixed seeds.
     python 4_model_selection/train_deep.py --model convnet --window-size 32 --label AVUSI
     python 4_model_selection/train_deep.py ... --train-subset d5_AE-EncDec-HBOS-RBF-TranAD_eps0.01   # fewer classes
 
+Without a val set (a train subset that pooled the val series in, e.g. d10_all_eps0_cap60_train-val) every epoch is
+trained and the last one is kept.
+
 --train-subset <name> (from extract_train_subset.py): the classes are that subset's detectors, training uses only its
 series and labels (near-ties dropped, maybe undersampled), and val/test series are relabelled as the argmax among those
 detectors (no series dropped). The prediction files keep one vote_/prob_ column per base detector (0 for the others),
@@ -32,7 +35,7 @@ import torch.nn as nn
 from sklearn.utils.class_weight import compute_class_weight
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import DETECTORS, LABEL_METRICS, OUTPUT_DIR, WINDOWS_DIR, windows_path  # noqa: E402
+from common import DETECTORS, OUTPUT_DIR, SELECTOR_LABELS, WINDOWS_DIR, windows_path, with_derived_labels  # noqa: E402
 from models.convnet import ConvNet  # noqa: E402
 
 MODELS = {
@@ -54,15 +57,20 @@ def load_data(window_size, label):
 
 def apply_train_subset(split, label, subset):
     """Classes, per-series label ids among them, and the train series to keep, for a train subset of
-    extract_train_subset.py. Train series outside the subset get set 'dropped'."""
+    extract_train_subset.py. Series of the subset are set 'train' (val series too, when the subset pooled them in:
+    there is then no val set); train series outside the subset get set 'dropped'."""
     labels = pd.read_csv(os.path.join(OUTPUT_DIR, 'train_subsets', subset, label, 'labels.csv'))
     classes = [d for d in DETECTORS if f'{label}_{d}' in labels.columns]
-    metrics = pd.read_csv(os.path.join(OUTPUT_DIR, 'metrics.csv'))
+    metrics = with_derived_labels(pd.read_csv(os.path.join(OUTPUT_DIR, 'metrics.csv')))
     table = metrics.pivot(index='series', columns='algorithm', values=label).loc[split.series, classes]
     split = split.copy()
     split[f'label_{label}_id'] = table.to_numpy().argmax(1)  # argmax among the classes, every set
     in_subset = split.series.isin(labels.series)
-    split.loc[(split.set == 'train') & ~in_subset, 'set'] = 'dropped'
+    if split.loc[in_subset, 'set'].eq('test').any():
+        raise ValueError(f'train subset {subset} contains test series')
+    pooled_val = split.loc[in_subset, 'set'].eq('val').any()  # the subset drew from val too: no val set left
+    split.loc[split.set.isin(['train', 'val'] if pooled_val else ['train']) & ~in_subset, 'set'] = 'dropped'
+    split.loc[in_subset, 'set'] = 'train'
     given = labels.set_index('series').label_id
     assert (split.loc[in_subset, f'label_{label}_id'].to_numpy() == given.loc[split.series[in_subset]].to_numpy()).all()
     return split, classes
@@ -114,7 +122,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--model', choices=sorted(MODELS), required=True)
     p.add_argument('--window-size', type=int, required=True)
-    p.add_argument('--label', choices=list(LABEL_METRICS), required=True)
+    p.add_argument('--label', choices=SELECTOR_LABELS, required=True)
     p.add_argument('--epochs', type=int, default=30)
     p.add_argument('--batch-size', type=int, default=128)
     p.add_argument('--lr', type=float, default=1e-5)
@@ -153,6 +161,9 @@ def main(argv=None):
     generator = torch.Generator().manual_seed(args.seed)
     log, best_acc, best_epoch, since_best = [], -1.0, -1, 0
     val_series = split.set.to_numpy() == 'val'
+    has_val = bool(val.any())
+    if not has_val:
+        print('no val set: training all epochs and keeping the last one')
     t0 = time.time()
     for epoch in range(args.epochs):
         model.train()
@@ -169,6 +180,12 @@ def main(argv=None):
             total += loss.item() * len(idx)
             correct += (out.argmax(1) == yb).sum().item()
             n += len(idx)
+        if not has_val:
+            log.append(dict(epoch=epoch, loss=total / n, acc=correct / n, seconds=time.time() - t0))
+            print(f'epoch {epoch:2d}: loss {total / n:.4f} acc {correct / n:.3f} | {time.time() - t0:.0f}s', flush=True)
+            best_acc, best_epoch = float('nan'), epoch
+            torch.save(model.state_dict(), weights_path)
+            continue
         proba = predict_proba(model, X_val, device)
         val_loss = criterion(torch.from_numpy(np.log(proba + 1e-12)).to(device),
                              torch.from_numpy(y_val).long().to(device)).item()

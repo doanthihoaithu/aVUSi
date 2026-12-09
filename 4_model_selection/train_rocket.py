@@ -24,7 +24,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import DETECTORS, LABEL_METRICS, OUTPUT_DIR, WINDOWS_DIR  # noqa: E402
+from common import DETECTORS, OUTPUT_DIR, SELECTOR_LABELS, WINDOWS_DIR  # noqa: E402
 from train_deep import class_weights, load_data, series_predictions  # noqa: E402
 
 CHUNK = 20000
@@ -88,7 +88,7 @@ def predict_proba(model, F, index, mean, std, device):
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--window-size', type=int, required=True)
-    p.add_argument('--label', choices=list(LABEL_METRICS), required=True)
+    p.add_argument('--label', choices=SELECTOR_LABELS, required=True)
     p.add_argument('--class-weights', choices=['balanced', 'sqrt', 'none'], default='sqrt')
     p.add_argument('--lr', type=float, default=1e-3)
     p.add_argument('--weight-decay', type=float, default=1e-4)

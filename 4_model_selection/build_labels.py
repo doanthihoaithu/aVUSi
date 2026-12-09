@@ -7,10 +7,11 @@ Inputs: the per-series measures recomputed by 3_metric_calculator/recompute_metr
     2_anomaly_detector/results/settings_six/recomputed/default/results.csv            973 paper batches
     2_anomaly_detector/results/settings_six/recomputed/default-non-paper/results.csv  417 other batches
 Outputs (tracked, small):
-    results/settings_six/model_selection/metrics.csv  series, set, algorithm, VUS_PR, NDCG, AVUSI (11 algorithms incl.
+    results/settings_six/model_selection/metrics.csv  series, set, algorithm, VUS_PR, NDCG, AVUSI, NDCG1, AVUSI1 (11 algorithms incl.
                                                       AvgEns), the lookup table for evaluating selections
     results/settings_six/model_selection/split.csv    series, set (train | val | test), label_<metric> (detector name)
-                                                      and label_<metric>_id (class index in common.DETECTORS)
+                                                      and label_<metric>_id (class index in common.DETECTORS), for the
+                                                      three measures and the derived AddC / HarC (arithmetic / harmonic mean of VUS-PR and NDCG)
 
 Label of a series under a metric = the base detector with the highest value (AvgEns is not a class); ties go to the
 detector listed first in common.DETECTORS. Split: the 417 non-paper batches are the test set; the 973 paper batches
@@ -25,7 +26,8 @@ import pandas as pd
 from sklearn.model_selection import train_test_split
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import DETECTORS, LABEL_METRICS, NON_PAPER_METRICS, OUTPUT_DIR, PAPER_METRICS  # noqa: E402
+from common import (DETECTORS, EXTRA_MEASURES, EXTRA_NON_PAPER_METRICS, EXTRA_PAPER_METRICS,  # noqa: E402
+                    LABEL_METRICS, NON_PAPER_METRICS, OUTPUT_DIR, PAPER_METRICS, SELECTOR_LABELS, with_derived_labels)
 
 STRATIFY_METRIC = 'AVUSI'
 
@@ -41,6 +43,20 @@ def load_metrics(paper_path=PAPER_METRICS, non_paper_path=NON_PAPER_METRICS):
         df.insert(1, 'set', subset)
         frames.append(df)
     metrics = pd.concat(frames, ignore_index=True)
+    extra = []  # the k = 1 measures (common.EXTRA_MEASURES), NaN where a file is missing
+    for path in (EXTRA_PAPER_METRICS, EXTRA_NON_PAPER_METRICS):
+        if not os.path.exists(path):
+            print(f'No {os.path.relpath(path)}: {list(EXTRA_MEASURES)} left empty for those series')
+            continue
+        df = pd.read_csv(path)[['test_batch_id', 'algorithm', *EXTRA_MEASURES.values()]].rename(
+            columns={v: k for k, v in EXTRA_MEASURES.items()})
+        df.insert(0, 'series', df.pop('test_batch_id').str.replace(r'\.out$', '', regex=True))
+        extra.append(df)
+    if extra:
+        extra = pd.concat(extra, ignore_index=True).drop_duplicates(['series', 'algorithm'])
+        metrics = metrics.merge(extra, on=['series', 'algorithm'], how='left')
+    else:
+        metrics = metrics.assign(**{m: np.nan for m in EXTRA_MEASURES})
     dup = metrics.duplicated(['series', 'algorithm'])
     if dup.any():
         raise ValueError(f'{dup.sum()} duplicated (series, algorithm) rows, e.g. {metrics[dup].iloc[0].tolist()}')
@@ -54,9 +70,10 @@ def make_labels(metrics, detectors=DETECTORS):
     """One row per series: the argmax detector per metric (ties -> first in `detectors`, NaN ignored), the number of
     tied detectors, and whether a detector score was missing. Series with no value for a metric get no label."""
     rows = []
+    metrics = with_derived_labels(metrics)  # labels also for AddC and HarC
     for series, group in metrics[metrics.algorithm.isin(detectors)].groupby('series', sort=True):
         row = {'series': series, 'set': group['set'].iloc[0]}
-        for metric in LABEL_METRICS:
+        for metric in [m for m in SELECTOR_LABELS if m in metrics.columns]:  # the k = 1 measures may be absent
             values = group.set_index('algorithm')[metric].reindex(detectors).to_numpy(dtype=float)
             row[f'n_missing_{metric}'] = int(np.isnan(values).sum())
             if np.isnan(values).all():
@@ -113,7 +130,8 @@ def main(argv=None):
                                   else s).reset_index(drop=True)
 
     os.makedirs(args.output_dir, exist_ok=True)
-    columns = ['series', 'set'] + [c for m in LABEL_METRICS for c in (f'label_{m}', f'label_{m}_id', f'n_tied_{m}')]
+    columns = ['series', 'set'] + [c for m in SELECTOR_LABELS if f'label_{m}' in split
+                                   for c in (f'label_{m}', f'label_{m}_id', f'n_tied_{m}')]
     split[columns].to_csv(os.path.join(args.output_dir, 'split.csv'), index=False)
     metrics.to_csv(os.path.join(args.output_dir, 'metrics.csv'), index=False)
 
@@ -121,7 +139,7 @@ def main(argv=None):
           f'(seed {args.seed}, val fraction {args.val_fraction}, stratified on label_{STRATIFY_METRIC})')
     missing = {m: int(split.get(f'n_missing_{m}', pd.Series(dtype=int)).sum()) for m in LABEL_METRICS}
     print(f'Missing detector values per metric: {missing}')
-    for metric in LABEL_METRICS:
+    for metric in [m for m in SELECTOR_LABELS if f'label_{m}' in split]:
         table = pd.crosstab(split[f'label_{metric}'], split.set).reindex(columns=['train', 'val', 'test'],
                                                                          index=DETECTORS, fill_value=0)
         ties = int((split[f'n_tied_{metric}'] > 1).sum())

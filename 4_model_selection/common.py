@@ -26,9 +26,42 @@ LABEL_METRICS = {
     'AVUSI': 'INTERPRETABILITY_CONDITIONAL_VOLUMN_PR_WITH_NDCG_HIT_K_5_W_10_M_50_SCORE_COMBINATION_WITH_SMOOTHING',
 }
 
+# Extra measures at k = 1 (NDCG@1, aVUSi@1; w = 10, M = 50): measures and selector labels like the three above, but
+# read from other files: the paper series from results/settings_six/results.csv (the paper's sweep over k; equal to a
+# recomputation to 3e-8), the other series from recompute_metrics.py --grid k1 --series non-paper.
+EXTRA_MEASURES = {
+    'NDCG1': 'INDEPENDENT_INTERPRETABILITY_NDCG_HIT_K_1_W_10_SCORE_WITH_SMOOTHING',
+    'AVUSI1': 'INTERPRETABILITY_CONDITIONAL_VOLUMN_PR_WITH_NDCG_HIT_K_1_W_10_M_50_SCORE_COMBINATION_WITH_SMOOTHING',
+}
+MEASURES_ALL = [*LABEL_METRICS, *EXTRA_MEASURES]
+# Series of an evaluation set; 'paper' = the 973 paper series, the training series of selectors trained without val.
+SET_MEMBERS = {'train': ['train'], 'val': ['val'], 'test': ['test'], 'paper': ['train', 'val']}
+
+# Selector labels derived from the measures above (not measures themselves: metrics.csv, the panels and the recomputed
+# measures keep the three of LABEL_METRICS). AddC / HarC = arithmetic / harmonic mean of VUS-PR and NDCG@k, the two
+# post-hoc combination baselines of the paper (Eq. add_comb_vs_har_comb; HarC = 0 when both are 0).
+DERIVED_LABELS = {'ADDC': ('VUS_PR', 'NDCG', 'arithmetic'), 'HARC': ('VUS_PR', 'NDCG', 'harmonic')}
+SELECTOR_LABELS = [*LABEL_METRICS, *EXTRA_MEASURES, *DERIVED_LABELS]
+
+
+def with_derived_labels(df):
+    """df with one column per measure of LABEL_METRICS -> the same with the DERIVED_LABELS columns added."""
+    df = df.copy()
+    for name, (acc, interp, mean) in DERIVED_LABELS.items():
+        a, b = df[acc], df[interp]
+        if mean == 'arithmetic':
+            df[name] = (a + b) / 2
+        else:
+            total = a + b
+            df[name] = (2 * a * b / total.where(total != 0)).fillna(0.0).where(a.notna() & b.notna())
+    return df
+
+
 RECOMPUTED_DIR = os.path.join(REPO_DIR, '2_anomaly_detector', 'results', DATASET, 'recomputed')
 PAPER_METRICS = os.path.join(RECOMPUTED_DIR, 'default', 'results.csv')            # 973 paper batches
 NON_PAPER_METRICS = os.path.join(RECOMPUTED_DIR, 'default-non-paper', 'results.csv')  # 417 other batches
+EXTRA_PAPER_METRICS = os.path.join(REPO_DIR, 'results', DATASET, 'results.csv')         # k = 1 columns, paper series
+EXTRA_NON_PAPER_METRICS = os.path.join(RECOMPUTED_DIR, 'k1-non-paper', 'results.csv')    # k = 1, other series
 SERIES_DIR = os.path.join(REPO_DIR, '2_anomaly_detector', 'data', 'mts', DATASET, 'semisupervised')
 
 # Tracked outputs (small CSVs) and gitignored outputs (windows).

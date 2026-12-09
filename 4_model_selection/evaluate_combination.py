@@ -1,6 +1,7 @@
 """
 M6 of MODEL_SELECTION_PLAN.md: combine the top-k detectors a selector ranks highest for a series, and recompute
-VUS-PR, NDCG@5 and aVUSi on the combined S and DCM (defaults k = 5, w = 10, M = 50).
+VUS-PR, NDCG@5 and aVUSi on the combined S and DCM (defaults k = 5, w = 10, M = 50), and NDCG@1 / aVUSi@1 (k = 1).
+A file written before the k = 1 measures existed gets only those two added (same stored weights).
 
 Weights per series (from predictions/<selector>.csv): `average` = mean window probability, `vote` = share of
 windows; everything outside the top k is dropped and the rest renormalised (3-MSAD utils.compute_weighted_scores).
@@ -35,7 +36,8 @@ import pandas as pd
 
 MODULE_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, MODULE_DIR)
-from common import DETECTOR_SUBSETS, DETECTORS, LABEL_METRICS, OUTPUT_DIR, REPO_DIR, SERIES_DIR  # noqa: E402
+from common import (DETECTOR_SUBSETS, DETECTORS, MEASURES_ALL, OUTPUT_DIR, REPO_DIR, SERIES_DIR,  # noqa: E402
+                    SET_MEMBERS, with_derived_labels)
 
 # 3_metric_calculator first: both folders have a utils.py, and metrics/ needs the 3_metric_calculator one.
 sys.path.insert(0, os.path.join(REPO_DIR, '2_anomaly_detector'))
@@ -43,7 +45,7 @@ sys.path.insert(0, os.path.join(REPO_DIR, '3_metric_calculator'))
 import build_avg_ens_scores as avg  # noqa: E402
 import recompute_metrics as rm  # noqa: E402
 
-MEASURES = list(LABEL_METRICS)
+MEASURES = MEASURES_ALL
 COMB_DIR = os.path.join(OUTPUT_DIR, 'combination')
 DEFAULT_K = [2, 3]
 DEFAULT_WEIGHTINGS = ['average', 'vote']
@@ -71,7 +73,8 @@ def combine(S, DCM, weights):
 
 
 class Scorer:
-    """The three measures at the defaults of conf/config.yaml, computed as recompute_metrics.compute_one does."""
+    """The measures at the defaults of conf/config.yaml (and k = 1 for NDCG1 / AVUSI1), computed as
+    recompute_metrics.compute_one does."""
 
     def __init__(self):
         from omegaconf import OmegaConf
@@ -85,13 +88,21 @@ class Scorer:
         from metrics.interpretability_metrics import AVUSI, IndependentNDCG
         self.FFVUS, self.AVUSI, self.NDCG = FFVUS, AVUSI, IndependentNDCG
 
-    def __call__(self, L, DL, S, DCM):
-        k, w, m = self.k, self.w, self.m
-        vus = self.FFVUS(slope=self.metric_cfg['vus_slope']).score(L, S)['value']
-        ndcg = self.NDCG(**rm._metric_kwargs(self.metric_cfg, k, w)).score_for_different_k(S, DL, DCM)[(k, w)]['value']
+    def _ndcg(self, k, S, DL, DCM):
+        return float(self.NDCG(**rm._metric_kwargs(self.metric_cfg, k, self.w)).score_for_different_k(S, DL, DCM)[
+            (k, self.w)]['value'])
+
+    def _avusi(self, k, L, S, DL, DCM):
         with contextlib.redirect_stdout(io.StringIO()):
-            avusi = self.AVUSI(**rm._metric_kwargs(self.metric_cfg, k, w, m)).score_for_different_k(L, S, DL, DCM)
-        return {'VUS_PR': float(vus), 'NDCG': float(ndcg), 'AVUSI': float(avusi[(k, w, m)]['value'])}
+            res = self.AVUSI(**rm._metric_kwargs(self.metric_cfg, k, self.w, self.m)).score_for_different_k(L, S, DL, DCM)
+        return float(res[(k, self.w, self.m)]['value'])
+
+    def __call__(self, L, DL, S, DCM, measures=MEASURES):
+        compute = {'VUS_PR': lambda: float(self.FFVUS(slope=self.metric_cfg['vus_slope']).score(L, S)['value']),
+                   'NDCG': lambda: self._ndcg(self.k, S, DL, DCM), 'NDCG1': lambda: self._ndcg(1, S, DL, DCM),
+                   'AVUSI': lambda: self._avusi(self.k, L, S, DL, DCM),
+                   'AVUSI1': lambda: self._avusi(1, L, S, DL, DCM)}
+        return {m: compute[m]() for m in measures}
 
 
 def load_series(series):
@@ -138,8 +149,40 @@ def config_path(eval_set, selector, weighting, k):
     return os.path.join(COMB_DIR, eval_set, f'{selector}__{weighting}_k{k}.csv')
 
 
+def missing_measures(path):
+    """Measures absent from an existing configuration file (written before the k = 1 measures existed)."""
+    return [m for m in MEASURES if m not in pd.read_csv(path, nrows=1).columns]
+
+
+def add_measures(eval_set, configs, scorer):
+    """Add the missing measures to existing files, from their stored weights (the other columns are kept)."""
+    todo = {c: missing_measures(config_path(eval_set, *c)) for c in configs if os.path.exists(config_path(eval_set, *c))}
+    todo = {c: m for c, m in todo.items() if m}
+    if not todo:
+        return
+    print(f'{eval_set}: adding {sorted(set(sum(todo.values(), [])))} to {len(todo)} existing configurations')
+    frames = {c: pd.read_csv(config_path(eval_set, *c)) for c in todo}
+    series = sorted(set.intersection(*[set(f.series) for f in frames.values()]))
+    new = {c: {} for c in todo}
+    t0 = time.time()
+    for i, s in enumerate(series, 1):
+        L, DL, S, DCM = load_series(s)
+        for c, measures in todo.items():
+            row = frames[c].set_index('series').loc[s]
+            new_s, new_dcm = combine(S, DCM, row[[f'w_{d}' for d in DETECTORS]].to_numpy(dtype=float))
+            new[c][s] = scorer(L, DL, new_s, new_dcm, measures)
+        if i % 20 == 0 or i == len(series):
+            print(f'  [{i}/{len(series)}] {s} | {time.time() - t0:.0f}s', flush=True)
+    for c, f in frames.items():
+        f = f.join(pd.DataFrame.from_dict(new[c], orient='index'), on='series')
+        path = config_path(eval_set, *c)
+        f.to_csv(path + '.tmp', index=False)
+        os.replace(path + '.tmp', path)
+
+
 def run(eval_set, configs, scorer):
     """configs: list of (selector, weighting, k). Loads each series once and scores every missing config on it."""
+    add_measures(eval_set, configs, scorer)
     todo = [c for c in configs if not os.path.exists(config_path(eval_set, *c))]
     print(f'{eval_set}: {len(configs)} configurations, {len(configs) - len(todo)} done, {len(todo)} to compute')
     if not todo:
@@ -148,7 +191,7 @@ def run(eval_set, configs, scorer):
     for sel, wt, _ in todo:
         if (sel, wt) not in weights:
             weights[(sel, wt)] = selector_weights(sel, wt)
-    series = sorted(set.intersection(*[set(s[s == eval_set].index) for _, s in weights.values()]))
+    series = sorted(set.intersection(*[set(s[s.isin(SET_MEMBERS[eval_set])].index) for _, s in weights.values()]))
     rows = {c: [] for c in todo}
     t0 = time.time()
     for i, s in enumerate(series, 1):
@@ -174,7 +217,8 @@ def summarise():
     if not files:
         return pd.DataFrame()
     df = pd.concat([pd.read_csv(f) for f in files], ignore_index=True)
-    summary = df.groupby(['set', 'selector', 'weighting', 'k'])[MEASURES].mean().reset_index()
+    df = df.reindex(columns=[*df.columns, *[m for m in MEASURES if m not in df.columns]])
+    summary = with_derived_labels(df.groupby(['set', 'selector', 'weighting', 'k'])[MEASURES].mean().reset_index())
     summary['label_metric'] = summary.selector.str.rsplit('_', n=1).str[-1].replace({'PR': 'VUS_PR'})
     summary.loc[summary.selector.str.startswith('avgens_'), 'label_metric'] = ''  # no label metric: fixed subset
     summary.to_csv(os.path.join(OUTPUT_DIR, 'combination_summary.csv'), index=False)
@@ -206,7 +250,7 @@ def self_check(scorer, series=('synthetic_batch_0', 'synthetic_batch_983')):
                  ('random_black_forest', np.eye(len(DETECTORS))[7])]
         for alg, w in cases:
             got = scorer(L, DL, *combine(S, DCM, w))
-            diff = max(abs(got[m] - metrics.loc[(s, alg), m]) for m in MEASURES)
+            diff = max(abs(got[m] - metrics.loc[(s, alg), m]) for m in MEASURES if not np.isnan(metrics.loc[(s, alg), m]))
             worst = max(worst, diff)
             print(f'{s} {alg:20s} max |diff| {diff:.1e}')
     print('SELF-CHECK', 'OK' if worst < 1e-5 else 'FAILED')
@@ -215,7 +259,7 @@ def self_check(scorer, series=('synthetic_batch_0', 'synthetic_batch_983')):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('--set', choices=['val', 'test'])
+    p.add_argument('--set', choices=sorted(SET_MEMBERS), help="paper = train + val (selectors trained without val)")
     p.add_argument('--selectors', nargs='+',
                    default=[f'convnet_w32_sqrtw-lr1e-3_{m}' for m in MEASURES])
     p.add_argument('--k', nargs='+', type=int, default=DEFAULT_K)

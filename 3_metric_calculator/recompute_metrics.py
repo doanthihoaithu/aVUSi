@@ -26,6 +26,8 @@ Grids:
                i.e. the values behind the ranking and Kendall-tau figures
     reference  every (k, w) and (k, w, M) that has a column in results/<ds>/results.csv (one-at-a-time sweeps
                around the defaults, Figs. 8 and 9)
+    ndcg1      NDCG@1 at the default w only (no aVUSi), e.g. as a selector label in 4_model_selection
+    k1         NDCG@1 and aVUSi@1 at the default w and M (4_model_selection measures NDCG1 / AVUSI1)
 
 The metric code in metrics/ is used unchanged; computation times are machine-dependent and not compared.
 """
@@ -173,7 +175,7 @@ def compute_one(task):
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--dataset', required=True, help='settings_six, smd or asd (a key of datasets in the config)')
-    p.add_argument('--grid', choices=['default', 'reference'], default='default')
+    p.add_argument('--grid', choices=['default', 'reference', 'ndcg1', 'k1'], default='default')
     p.add_argument('--series', choices=['paper', 'all', 'non-paper'], default='paper',
                    help='paper: the series in results/<ds>/results.csv; all: every series with labels; '
                         'non-paper: every series with labels that is not in results/<ds>/results.csv '
@@ -211,8 +213,13 @@ def main(argv=None):
     metric_cfg = {'vus_slope': cfg.vus_slope, 'vus_n_thresholds': cfg.vus_n_thresholds}
 
     reference = pd.read_csv(reference_path(args.dataset))
-    ndcg_grid, avusi_grid = (default_grid(cfg) if args.grid == 'default'
-                             else grid_from_columns(reference.columns))
+    if args.grid in ('ndcg1', 'k1'):
+        w = cfg.default_selected_smoothing_window
+        ndcg_grid = [(1, w)]
+        avusi_grid = [(1, w, cfg.default_selected_n_interpretability_sensitivity_levels)] if args.grid == 'k1' else []
+    else:
+        ndcg_grid, avusi_grid = (default_grid(cfg) if args.grid == 'default'
+                                 else grid_from_columns(reference.columns))
     algorithms = args.algorithms or sorted(reference['algorithm'].unique())
     paper_series = sorted(s[:-len('.out')] for s in reference['test_batch_id'].unique())
     if args.series == 'paper':

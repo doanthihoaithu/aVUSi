@@ -40,13 +40,13 @@ def balanced(labels, max_ratio, min_class, rng):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('--subset', default='d5', choices=sorted(DETECTOR_SUBSETS))
+    p.add_argument('--subset', default='d5', choices=sorted(DETECTOR_SUBSETS) + ['d10'], help='d10: all detectors')
     p.add_argument('--max-ratio', type=float, default=3)
     p.add_argument('--min-class', type=int, default=5, help='classes smaller than this do not set the cap')
     p.add_argument('--seed', type=int, default=0)
     args = p.parse_args(argv)
 
-    detectors = [d for d in DETECTORS if d in DETECTOR_SUBSETS[args.subset]]
+    detectors = DETECTORS if args.subset == 'd10' else [d for d in DETECTORS if d in DETECTOR_SUBSETS[args.subset]]
     metrics = pd.read_csv(os.path.join(OUTPUT_DIR, 'metrics.csv'))
     split = pd.read_csv(os.path.join(OUTPUT_DIR, 'split.csv')).set_index('series').set
     test = split[split == 'test'].index

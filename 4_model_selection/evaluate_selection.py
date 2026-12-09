@@ -20,9 +20,9 @@ import pandas as pd
 from sklearn.metrics import balanced_accuracy_score
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import DETECTORS, LABEL_METRICS, OUTPUT_DIR  # noqa: E402
+from common import DETECTORS, MEASURES_ALL, OUTPUT_DIR, SELECTOR_LABELS  # noqa: E402
 
-MEASURES = list(LABEL_METRICS)
+MEASURES = MEASURES_ALL  # incl. the k = 1 measures (NaN where not computed)
 
 
 def decisions(preds):
@@ -34,7 +34,7 @@ def decisions(preds):
 
 
 def label_metric_of(selector):
-    for m in sorted(LABEL_METRICS, key=len, reverse=True):
+    for m in sorted(SELECTOR_LABELS, key=len, reverse=True):
         if selector.endswith('_' + m):
             return m
     raise ValueError(f'cannot tell the label metric of {selector}')
@@ -43,7 +43,7 @@ def label_metric_of(selector):
 def evaluate(selector, preds, metrics, split):
     label = label_metric_of(selector)
     truth = split.set_index('series')[f'label_{label}']
-    lookup = metrics[metrics.algorithm.isin(DETECTORS)].set_index(['series', 'algorithm'])[MEASURES]
+    lookup = metrics[metrics.algorithm.isin(DETECTORS)].set_index(['series', 'algorithm']).reindex(columns=MEASURES)
     frames = []
     for rule, chosen in decisions(preds).items():
         df = preds[['series', 'set']].assign(selector=selector, label_metric=label, decision=rule, detector=chosen)
@@ -93,7 +93,7 @@ def main(argv=None):
     cols = [f'mean_{m}' for m in MEASURES]
     with pd.option_context('display.width', 250, 'display.max_colwidth', 80):
         print(f'{args.set}: selectors\n{show[["accuracy", "balanced_accuracy", *cols, "chosen"]].round(3).to_string()}')
-        print(f'\n{args.set}: baselines\n{base[cols].round(3).to_string()}')
+        print(f'\n{args.set}: baselines\n{base.reindex(columns=cols).round(3).to_string()}')
 
 
 if __name__ == '__main__':
