@@ -90,7 +90,7 @@ python 4_model_selection/plot_selection_boxplots.py --tag noval-sqrtw-lr1e-3 --w
 ```
 
 Pareto view on the two base measures (mean VUS-PR vs mean NDCG@k per selector, one panel per k and decision; Pareto
-front marked): `python 4_model_selection/plot_selection_pareto.py --tag noval-sqrtw-lr1e-3 [--set paper]`
+front, 95% bootstrap CIs, utopia point and relative distance to it): `python 4_model_selection/plot_selection_pareto.py --tag noval-sqrtw-lr1e-3 [--set paper]`
 (`--tag d5-noval-sqrtw-lr1e-3 --subset d5 --ks 1` for the 5-detector pool) -> `pareto_<set>_<pool>_<selectors>_<decision>`.
 
 Figure names: `boxplots_<set>_<pool>_<selectors>_<decision>[_with_ensembles][_<panels>][_bal-<subset>[-<label>]]`

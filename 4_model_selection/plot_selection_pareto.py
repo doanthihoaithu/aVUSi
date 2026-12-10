@@ -2,8 +2,11 @@
 Pareto view of the selectors on the two base measures: mean VUS-PR (x) against mean NDCG@k (y) per selector, one panel
 per (cutoff k, decision): one detector chosen per series (vote) or the top-N mix (avg-topN). The base detectors (grey)
 and AvgEns (orange) are drawn in every panel for reference; points on the Pareto front (no other point is at least as
-good on both measures and better on one) have a black edge and are joined by a dashed line. Same inputs as
-plot_selection_boxplots.py.
+good on both measures and better on one) have a black edge and are joined by a dashed line. Error bars: 95% bootstrap
+confidence interval of each mean (series resampled with replacement, the same resample for all points). The star is the
+utopia point (best mean VUS-PR and best mean NDCG@k among the points of the panel); the dotted curves are levels of the
+relative distance to it, d = sqrt(((U_x - x) / U_x)^2 + ((U_y - y) / U_y)^2), given for each selector in the legend
+(the closest one in bold). Same inputs as plot_selection_boxplots.py.
 
     python 4_model_selection/plot_selection_pareto.py --tag noval-sqrtw-lr1e-3                    # k = 5 and k = 1
     python 4_model_selection/plot_selection_pareto.py --tag noval-sqrtw-lr1e-3 --set paper        # train series
@@ -19,6 +22,7 @@ import matplotlib
 
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -27,6 +31,26 @@ from plot_selection_boxplots import (DETECTOR_NAMES, K_LABELS, MEASURE_NAMES, PA
                                      data_desc, long_table, measure_of)
 
 NDCG_OF = {5: 'NDCG', 1: 'NDCG1'}
+N_BOOT = 2000
+
+
+def bootstrap_ci(table, cols, n_boot=N_BOOT, seed=0):
+    """95% percentile CI of the mean of each column per algorithm; the series are resampled jointly for all
+    algorithms. Returns {col: DataFrame(algorithm -> lo, hi)}."""
+    rng = np.random.default_rng(seed)
+    out = {}
+    series = np.sort(table.series.unique())
+    idx = rng.integers(0, len(series), size=(n_boot, len(series)))
+    for c in cols:
+        wide = table.pivot_table(index='series', columns='algorithm', values=c).reindex(series)
+        boots = np.nanmean(wide.to_numpy()[idx], axis=1)  # (n_boot, n_algorithms)
+        out[c] = pd.DataFrame({'lo': np.nanpercentile(boots, 2.5, axis=0), 'hi': np.nanpercentile(boots, 97.5, axis=0)},
+                              index=wide.columns)
+    return out
+
+
+def utopia_distance(x, y, ux, uy):
+    return np.sqrt(((ux - x) / ux) ** 2 + ((uy - y) / uy) ** 2)
 
 
 def pareto_front(points):
@@ -40,35 +64,54 @@ def pareto_front(points):
     return keep
 
 
-def panel(ax, means, nd, title, margin=0.08):
-    """means: algorithm -> (VUS_PR, nd) for the rows to draw. Selectors are coloured by their label (legend); the
-    axes are zoomed on the selectors, with the reference points (detectors, AvgEns) that fall near them."""
+def panel(ax, means, nd, title, ci, margin=0.08):
+    """means: algorithm -> (VUS_PR, nd) for the rows to draw; ci: bootstrap_ci output. Selectors are coloured by their
+    label (legend); the axes are zoomed on the selectors, with the reference points (detectors, AvgEns) near them."""
     sel = means[[measure_of(n) is not None for n in means.index]]
     lo_x, lo_y = sel.VUS_PR.min() - margin, sel[nd].min() - margin
     means = means[(means.VUS_PR >= lo_x) & (means[nd] >= lo_y) | means.index.isin(sel.index)]
+    ux, uy = means.VUS_PR.max(), means[nd].max()
+    dist = utopia_distance(sel.VUS_PR, sel[nd], ux, uy)
+    best = dist.idxmin()
     front = pareto_front(means[['VUS_PR', nd]])
     line = means.loc[front].sort_values('VUS_PR')
     ax.plot(line.VUS_PR, line[nd], ls='--', color='#555555', lw=1, zorder=1, label='Pareto front')
     for name, r in means.iterrows():
         m = measure_of(name)
         edge = dict(edgecolor='black', linewidth=1.6) if name in front else dict(edgecolor='none')
+        color = SELECTOR_COLORS[m] if m is not None else PALETTE.get(name, '#BBBBBB')
+        xe = [[r.VUS_PR - ci['VUS_PR'].lo[name]], [ci['VUS_PR'].hi[name] - r.VUS_PR]]
+        ye = [[r[nd] - ci[nd].lo[name]], [ci[nd].hi[name] - r[nd]]]
+        ax.errorbar(r.VUS_PR, r[nd], xerr=xe, yerr=ye, fmt='none', ecolor=color, elinewidth=1.1 if m else 0.8,
+                    capsize=2.5 if m else 1.5, alpha=0.8, zorder=2)
         if m is not None:
-            ax.scatter(r.VUS_PR, r[nd], s=150, color=SELECTOR_COLORS[m], zorder=3, label=name, **edge)
+            ax.scatter(r.VUS_PR, r[nd], s=150, color=color, zorder=3, label=f'{name} (d = {dist[name]:.3f})', **edge)
         else:
-            color = PALETTE.get(name, '#BBBBBB')
             ax.scatter(r.VUS_PR, r[nd], s=55, color=color, marker='s' if name == 'AvgEns' else 'D', zorder=2,
                        **edge)
             ax.annotate(name, (r.VUS_PR, r[nd]), xytext=(5, -10), textcoords='offset points', fontsize=8.5,
                         color=color if name == 'AvgEns' else '#555555')
-    xs, ys = means.VUS_PR, means[nd]
-    pad_x, pad_y = 0.08 * (xs.max() - xs.min()) + 0.005, 0.08 * (ys.max() - ys.min()) + 0.005
-    ax.set_xlim(xs.min() - pad_x, xs.max() + pad_x)
-    ax.set_ylim(ys.min() - pad_y, ys.max() + pad_y)
-    ax.legend(fontsize=8.5, loc='best', framealpha=0.9)
+    xs = pd.concat([means.VUS_PR, ci['VUS_PR'].loc[means.index].stack(), pd.Series([ux])])
+    ys = pd.concat([means[nd], ci[nd].loc[means.index].stack(), pd.Series([uy])])
+    pad_x, pad_y = 0.06 * (xs.max() - xs.min()) + 0.004, 0.06 * (ys.max() - ys.min()) + 0.004
+    xlim, ylim = (xs.min() - pad_x, xs.max() + pad_x), (ys.min() - pad_y, ys.max() + pad_y)
+    gx, gy = np.meshgrid(np.linspace(*xlim, 300), np.linspace(*ylim, 300))
+    levels = np.round(np.linspace(0, 1, 6)[1:] * dist.max(), 3)
+    cs = ax.contour(gx, gy, utopia_distance(gx, gy, ux, uy), levels=levels, colors='#999999', linestyles=':',
+                    linewidths=0.9, zorder=0)
+    ax.clabel(cs, fontsize=7, fmt='%.3f')
+    ax.scatter(ux, uy, marker='*', s=320, color='gold', edgecolor='black', linewidth=1, zorder=5, label='utopia')
+    ax.set_xlim(*xlim)
+    ax.set_ylim(*ylim)
+    leg = ax.legend(fontsize=8, loc='best', framealpha=0.9)
+    for text in leg.get_texts():
+        if text.get_text().startswith(best + ' ('):
+            text.set_weight('bold')
     ax.set_title(title, fontsize=11)
     ax.set_xlabel('mean VUS-PR')
     ax.set_ylabel(f'mean {MEASURE_NAMES[nd]}')
     ax.grid(alpha=0.3)
+    return dist.sort_values()
 
 
 def main(argv=None):
@@ -114,10 +157,11 @@ def main(argv=None):
         is_sel = [measure_of(n) is not None for n in means.index]
         single = means[[s and 'avg-top' not in n for s, n in zip(is_sel, means.index)]]
         mixed = means[[s and 'avg-top' in n for s, n in zip(is_sel, means.index)]]
-        panel(ax_row[0], pd.concat([single, base]), nd, f'k = {k}: one detector per series ({args.decision})')
-        panel(ax_row[1], pd.concat([mixed, base]), nd, f'k = {k}: top-N mix of the selected detectors (avg)')
+        ci = bootstrap_ci(table, ['VUS_PR', nd])
+        d1 = panel(ax_row[0], pd.concat([single, base]), nd, f'k = {k}: one detector per series ({args.decision})', ci)
+        d2 = panel(ax_row[1], pd.concat([mixed, base]), nd, f'k = {k}: top-N mix of the selected detectors (avg)', ci)
         print(f'--- k = {k}')
-        print(pd.concat([single, mixed]).round(3).to_string())
+        print(pd.concat([single, mixed]).assign(d_utopia=pd.concat([d1, d2])).round(3).to_string())
     n = rows[0][2].series.nunique()
     pool = f'{len(detectors)} detectors'
     set_desc = {'paper': "train set (the selectors' training series, in-sample)", 'test': 'test set'}.get(
@@ -125,7 +169,9 @@ def main(argv=None):
     if not args.no_title:
         fig.suptitle(f'Synthetic, {set_desc} ({n} series), {pool}: selectors {prefix}, mean VUS-PR vs mean NDCG@k\n'
                      f'{data_desc(prefix, rows[0][1])}\nBlack edge and dashed line: Pareto front (no other point is '
-                     f'better on both measures); grey diamonds: base detectors near the selectors; orange square: AvgEns',
+                     f'better on both measures); grey diamonds: base detectors near the selectors; orange square: AvgEns\n'
+                     f'Bars: 95% bootstrap CI of the mean ({N_BOOT} resamples of the series); star: utopia (best mean of '
+                     f'each measure in the panel); dotted: relative distance d to it (legend, closest in bold)',
                      fontsize=10, y=1.0, va='bottom')
     fig.tight_layout()
     pool_tag = args.subset or f'd{len(DETECTORS)}'
