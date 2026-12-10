@@ -1,7 +1,8 @@
 """
 Recompute VUS-PR, NDCG@k and aVUSi from the detector scores (S, DCM) and the labels (L, DL), for any dataset
 (settings_six, smd, asd), and write them in the column format of results/<dataset>/results.csv so the two can be
-compared with compare_recomputed_results.py.
+compared with compare_recomputed_results.py. Column names: metrics/names.py (VUS_PR-L<L>, NDCG-k<k>-w<w>,
+AVUSI-k<k>-w<w>-M<M>-L<L>, each with a <name>_computation_time column).
 
     python 3_metric_calculator/recompute_metrics.py --dataset asd                    # default k, w, M only
     python 3_metric_calculator/recompute_metrics.py --dataset smd --grid reference   # every (k, w, M) in results/
@@ -27,7 +28,7 @@ Grids:
     reference  every (k, w) and (k, w, M) that has a column in results/<ds>/results.csv (one-at-a-time sweeps
                around the defaults, Figs. 8 and 9)
     ndcg1      NDCG@1 at the default w only (no aVUSi), e.g. as a selector label in 4_model_selection
-    k1         NDCG@1 and aVUSi@1 at the default w and M (4_model_selection measures NDCG1 / AVUSI1)
+    k1         NDCG@1 and aVUSi@1 at the default w and M (4_model_selection measures NDCG-k1-w10 / AVUSI-k1-w10-M50-L64)
 
 The metric code in metrics/ is used unchanged; computation times are machine-dependent and not compared.
 """
@@ -35,7 +36,6 @@ import argparse
 import contextlib
 import io
 import os
-import re
 import sys
 import time
 from multiprocessing import Pool
@@ -43,12 +43,8 @@ from multiprocessing import Pool
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_DIR = os.path.dirname(CURRENT_DIR)
 
-ACC_COL = 'FFVUS_PR'
-NDCG_COL = 'INDEPENDENT_INTERPRETABILITY_NDCG_HIT_K_{k}_W_{w}_SCORE_WITH_SMOOTHING'
-AVUSI_COL = 'INTERPRETABILITY_CONDITIONAL_VOLUMN_PR_WITH_NDCG_HIT_K_{k}_W_{w}_M_{m}_SCORE_COMBINATION_WITH_SMOOTHING'
-NDCG_RE = re.compile(r'^INDEPENDENT_INTERPRETABILITY_NDCG_HIT_K_(\d+)_W_(\d+)_SCORE_WITH_SMOOTHING$')
-AVUSI_RE = re.compile(r'^INTERPRETABILITY_CONDITIONAL_VOLUMN_PR_WITH_NDCG_HIT_K_(\d+)_W_(\d+)_M_(\d+)'
-                      r'_SCORE_COMBINATION_WITH_SMOOTHING$')
+sys.path.insert(0, CURRENT_DIR)
+from metrics.names import TIME_SUFFIX, avusi_name, ndcg_name, parse_name, vus_pr_name  # noqa: E402
 
 
 def reference_path(dataset):
@@ -56,9 +52,10 @@ def reference_path(dataset):
 
 
 def grid_from_columns(columns):
-    """(k, w) pairs and (k, w, M) triples that have a column in a results.csv header."""
-    ndcg = sorted({tuple(map(int, m.groups())) for c in columns if (m := NDCG_RE.match(c))})
-    avusi = sorted({tuple(map(int, m.groups())) for c in columns if (m := AVUSI_RE.match(c))})
+    """(k, w) pairs and (k, w, M) triples that have a column in a results.csv header (names of metrics/names.py)."""
+    parsed = [p for c in columns if (p := parse_name(c))]
+    ndcg = sorted({(p['k'], p['w']) for kind, p in parsed if kind == 'NDCG'})
+    avusi = sorted({(p['k'], p['w'], p['M']) for kind, p in parsed if kind == 'AVUSI'})
     return ndcg, avusi
 
 
@@ -153,16 +150,17 @@ def compute_one(task):
     row = {'test_batch_id': series + '.out', 'algorithm': algorithm}
     t0 = time.time()
     res = FFVUS(slope=cfg['vus_slope']).score(L, S)
-    row[ACC_COL], row[ACC_COL + '_computation_time'] = res['value'], res['computation_time']
+    col = vus_pr_name(cfg['vus_slope'])
+    row[col], row[col + TIME_SUFFIX] = res['value'], res['computation_time']
     for k, w in _STATE['ndcg_grid']:
         res = IndependentNDCG(**_metric_kwargs(cfg, k, w)).score_for_different_k(S, DL, DCM)[(k, w)]
-        col = NDCG_COL.format(k=k, w=w)
-        row[col], row[col + '_computation_time'] = res['value'], res['computation_time']
+        col = ndcg_name(k, w)
+        row[col], row[col + TIME_SUFFIX] = res['value'], res['computation_time']
     for k, w, m in _STATE['avusi_grid']:
         with contextlib.redirect_stdout(io.StringIO()):  # AVUSI prints one line per combination
             res = AVUSI(**_metric_kwargs(cfg, k, w, m)).score_for_different_k(L, S, DL, DCM)[(k, w, m)]
-        col = AVUSI_COL.format(k=k, w=w, m=m)
-        row[col], row[col + '_computation_time'] = res['value'], res['computation_time']
+        col = avusi_name(k, w, m, cfg['vus_slope'])
+        row[col], row[col + TIME_SUFFIX] = res['value'], res['computation_time']
 
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     tmp = out_path + '.tmp'

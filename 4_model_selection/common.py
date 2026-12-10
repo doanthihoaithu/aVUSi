@@ -1,5 +1,6 @@
 """Shared constants and paths of the model-selection module (see MODEL_SELECTION_PLAN.md)."""
 import os
+import sys
 
 MODULE_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_DIR = os.path.dirname(MODULE_DIR)
@@ -19,32 +20,55 @@ DETECTOR_SUBSETS = {
     'd5nd': ['cblof', 'copod', 'denoising_auto_encoder', 'encdec_ad', 'omni_anomaly'],
 }
 
-# Label metric short name -> column in the recomputed results (defaults k = 5, w = 10, M = 50).
-LABEL_METRICS = {
-    'VUS_PR': 'FFVUS_PR',
-    'NDCG': 'INDEPENDENT_INTERPRETABILITY_NDCG_HIT_K_5_W_10_SCORE_WITH_SMOOTHING',
-    'AVUSI': 'INTERPRETABILITY_CONDITIONAL_VOLUMN_PR_WITH_NDCG_HIT_K_5_W_10_M_50_SCORE_COMBINATION_WITH_SMOOTHING',
-}
+# Measure / selector-label names carry every parameter of the measure, in the paper's notation, also when it is the
+# default (3_metric_calculator/metrics/names.py): VUS_PR-L<L>, NDCG-k<k>-w<w>, AVUSI-k<k>-w<w>-M<M>-L<L> and the
+# derived ADDC- / HARC-k<k>-w<w>-L<L>. Defaults of conf/config.yaml (settings_six): L = 64, k = 5, w = 10, M = 50.
+sys.path.append(os.path.join(REPO_DIR, '3_metric_calculator'))  # appended: 3_metric_calculator/utils.py stays hidden
+from metrics import names  # noqa: E402
+from metrics.names import display_name, parse_name, short_name  # noqa: E402,F401
+
+VUS_L, DEFAULT_K, DEFAULT_W, DEFAULT_M = 64, 5, 10, 50
+
+
+def vus_pr_name(L=VUS_L):
+    return names.vus_pr_name(L)
+
+
+def ndcg_name(k=DEFAULT_K, w=DEFAULT_W):
+    return names.ndcg_name(k, w)
+
+
+def avusi_name(k=DEFAULT_K, w=DEFAULT_W, M=DEFAULT_M, L=VUS_L):
+    return names.avusi_name(k, w, M, L)
+
+
+VUS_PR = vus_pr_name()
+
+# Label metrics: the paper's measures at the defaults (also the column names in the recomputed results).
+LABEL_METRICS = [VUS_PR, ndcg_name(5), avusi_name(5)]
 
 # Extra measures at k = 1 (NDCG@1, aVUSi@1; w = 10, M = 50): measures and selector labels like the three above, but
 # read from other files: the paper series from results/settings_six/results.csv (the paper's sweep over k; equal to a
 # recomputation to 3e-8), the other series from recompute_metrics.py --grid k1 --series non-paper.
-EXTRA_MEASURES = {
-    'NDCG1': 'INDEPENDENT_INTERPRETABILITY_NDCG_HIT_K_1_W_10_SCORE_WITH_SMOOTHING',
-    'AVUSI1': 'INTERPRETABILITY_CONDITIONAL_VOLUMN_PR_WITH_NDCG_HIT_K_1_W_10_M_50_SCORE_COMBINATION_WITH_SMOOTHING',
-}
+EXTRA_MEASURES = [ndcg_name(1), avusi_name(1)]
 MEASURES_ALL = [*LABEL_METRICS, *EXTRA_MEASURES]
+# Without DCM smoothing (w = 0), on the top-N mixes and AvgEns only (evaluate_combination.py --no-smoothing):
+# name -> (k, is aVUSi)
+NOSMOOTH_MEASURES = {ndcg_name(5, 0): (5, False), avusi_name(5, 0): (5, True),
+                     ndcg_name(1, 0): (1, False), avusi_name(1, 0): (1, True)}
 # Series of an evaluation set; 'paper' = the 973 paper series, the training series of selectors trained without val.
 SET_MEMBERS = {'train': ['train'], 'val': ['val'], 'test': ['test'], 'paper': ['train', 'val']}
 
 # Selector labels derived from the measures above (not measures themselves: metrics.csv, the panels and the recomputed
 # measures keep the three of LABEL_METRICS). AddC / HarC = arithmetic / harmonic mean of VUS-PR and NDCG@k, the two
-# post-hoc combination baselines of the paper (Eq. add_comb_vs_har_comb; HarC = 0 when both are 0).
-# AddC@k / HarC@k: arithmetic / harmonic mean of VUS-PR and NDCG@k (ADDC, HARC: k = 5; ADDC1, HARC1: k = 1)
-DERIVED_LABELS = {'ADDC': ('VUS_PR', 'NDCG', 'arithmetic'), 'HARC': ('VUS_PR', 'NDCG', 'harmonic'),
-                  'ADDC1': ('VUS_PR', 'NDCG1', 'arithmetic'), 'HARC1': ('VUS_PR', 'NDCG1', 'harmonic')}
+# post-hoc combination baselines of the paper (Eq. add_comb_vs_har_comb; HarC = 0 when both are 0); the name has the
+# parameters of both measures.
+DERIVED_LABELS = {f'{kind}-k{k}-w{DEFAULT_W}-L{VUS_L}': (VUS_PR, ndcg_name(k), mean)
+                  for k in (5, 1) for kind, mean in (('ADDC', 'arithmetic'), ('HARC', 'harmonic'))}
 SELECTOR_LABELS = [*LABEL_METRICS, *EXTRA_MEASURES, *DERIVED_LABELS]
-
+def label_of(selector):
+    """Label a selector was trained on, from its name '<...>_<label>' (the longest known label suffix), or None."""
+    return max((m for m in SELECTOR_LABELS if selector.endswith('_' + m)), key=len, default=None)
 
 def with_derived_labels(df):
     """df with one column per measure -> the same with the DERIVED_LABELS columns added (those whose two measures

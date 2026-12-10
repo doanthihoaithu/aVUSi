@@ -3,13 +3,12 @@ Combined figure script: produces side-by-side figures for both datasets
 (settings_six / synthetic and smd), one combined figure per figure type.
 """
 
-import itertools
 import os
-import re
 
 import matplotlib.lines as mlines
 import matplotlib.pyplot as plt
 import manuscript_sync  # noqa: E402,F401  (mirrors every saved figure into the manuscript project)
+import sys
 import numpy as np
 import pandas as pd
 import seaborn as sns
@@ -30,6 +29,16 @@ _config_path = os.path.join(REPO_DIR, 'conf', 'config.yaml')
 if not os.path.exists(_config_path):
     _config_path += '.example'
 config = OmegaConf.load(_config_path)
+
+# measure names (metrics/names.py): every result column carries its parameters, e.g. AVUSI-k5-w10-M50-L64
+sys.path.insert(0, os.path.join(REPO_DIR, '3_metric_calculator'))
+from metrics.names import (TIME_SUFFIX, avusi_name, m_level_column, ndcg_name, parse_name,  # noqa: E402
+                           vus_pr_name, vusi_column)
+
+
+def vus_l(cfg):
+    """L of the VUS-PR names of a dataset: the vus_slope its results were computed with."""
+    return cfg.vus_slope
 
 # Datasets shown in the combined figures, in manuscript order. A dataset is used only when its
 # results file exists and conf/config.yaml has a parameter_sensitivity_analysis entry for it
@@ -94,22 +103,19 @@ ensemble_map = {'avg_ens': 'AvgEns', 'decision_tree_128_average_4': 'MSv2'}
 single_selection_map = {'oracle': 'Oracle', 'decision_tree_256_preds': 'MSv1'}
 alg_rename_map = {**based_detector_map, **scenario_map, **ensemble_map, **single_selection_map}
 
-# ── Metric name maps ──────────────────────────────────────────────────────────
-independent_metric_name_map = {
-    f'INDEPENDENT_INTERPRETABILITY_NDCG_HIT_K_{k}_W_{w}_SCORE_WITH_SMOOTHING': f'NDCG@k={k},w={w}'
-    for (k, w) in itertools.product(range(1, 39), range(0, 31))
-}
-conditional_metric_name_map = {
-    f'INTERPRETABILITY_CONDITIONAL_VOLUMN_PR_WITH_NDCG_HIT_K_{k}_W_{w}_M_{m}_SCORE_COMBINATION_WITH_SMOOTHING': f'aVUSi@k={k},w={w},M={m}'
-    for (k, w, m) in itertools.product(range(1, 39), range(0, 31), [10,20,30,40,50])
-}
-metric_name_map = {
-    'FFVUS_PR': 'VUS-PR',
-    'sum_acc_interp': 'AddC',
-    'mul_acc_interp': 'HarC',
-    **independent_metric_name_map,
-    **conditional_metric_name_map,
-}
+# ── Metric labels in the paper figures (unchanged; the parameters are given in the captions) ────────────────
+def paper_label(name):
+    """'NDCG-k5-w10' -> 'NDCG@k=5,w=10', 'AVUSI-k5-w10-M50-L64' -> 'aVUSi@k=5,w=10,M=50', 'VUS_PR-L64' -> 'VUS-PR',
+    'ADDC-...' -> 'AddC', 'HARC-...' -> 'HarC'; other names unchanged."""
+    parsed = parse_name(name)
+    if parsed is None:
+        return name
+    kind, p = parsed
+    if kind == 'NDCG':
+        return f'NDCG@k={p["k"]},w={p["w"]}'
+    if kind == 'AVUSI':
+        return f'aVUSi@k={p["k"]},w={p["w"]},M={p["M"]}'
+    return {'VUS_PR': 'VUS-PR', 'ADDC': 'AddC', 'HARC': 'HarC'}.get(kind, name)
 
 # ── Color / style maps ────────────────────────────────────────────────────────
 color_map_dict = {
@@ -157,29 +163,41 @@ random_colors = [
 FONT_SIZE = 14
 
 
-# ── Helper: parse parameter values from metric names ──────────────────────────
+# ── Helper: parameter values of a metric name (metrics/names.py) ─────────────────────────────────────────
+def _params(metric_name):
+    """(kind, parameters) of a measure column, also of its run-time column; (None, {}) otherwise."""
+    base = metric_name[:-len(TIME_SUFFIX)] if metric_name.endswith(TIME_SUFFIX) else metric_name
+    return parse_name(base) or (None, {})
+
+
+def _find_param(metric_name, param, max_value):
+    v = _params(metric_name)[1].get(param, -1)
+    return v if v <= max_value else -1
+
+
 def find_k_in_name(metric_name, max_value=100):
-    match = re.search(r'K_(\d+)', metric_name)
-    if match:
-        v = int(match.group(1))
-        return v if v <= max_value else -1
-    return -1
+    return _find_param(metric_name, 'k', max_value)
 
 
 def find_w_in_name(metric_name, max_value=100):
-    match = re.search(r'W_(\d+)', metric_name)
-    if match:
-        v = int(match.group(1))
-        return v if v <= max_value else -1
-    return -1
+    return _find_param(metric_name, 'w', max_value)
 
 
 def find_m_in_name(metric_name, max_value=100):
-    match = re.search(r'M_(\d+)', metric_name)
-    if match:
-        v = int(match.group(1))
-        return v if v <= max_value else -1
-    return -1
+    return _find_param(metric_name, 'M', max_value)
+
+
+def _vus_time(df):
+    """Run-time column of VUS-PR in a results frame (VUS_PR-L<L>_computation_time; None if absent)."""
+    return next((c for c in df.columns if _is(c, 'VUS_PR', time=True)), None)
+
+
+def _is(metric_name, kind, time=False, **fixed):
+    """metric_name is a `kind` measure (NDCG / AVUSI) column (run-time column if time) with the fixed parameters."""
+    if metric_name.endswith(TIME_SUFFIX) != time:
+        return False
+    k, p = _params(metric_name)
+    return k == kind and all(p.get(name) == v for name, v in fixed.items())
 
 
 def get_columns_by_parameter_sensitivity_config(df, cfg, investigated_parameter):
@@ -188,41 +206,19 @@ def get_columns_by_parameter_sensitivity_config(df, cfg, investigated_parameter)
     max_w = cfg.max_smoothing_window
     max_m = cfg.max_n_interpretability_sensitivity_levels
 
-    if investigated_parameter == 'k':
-        fix_w = cfg['default_selected_smoothing_window']
-        fix_m = cfg['default_selected_n_interpretability_sensitivity_levels']
-        indep = {find_k_in_name(f, max_k): f for f in df.columns
-                 if f.startswith('INDEPENDENT_INTERPRETABILITY_NDCG_HIT')
-                 and f'W_{fix_w}' in f and f.endswith('WITH_SMOOTHING')}
-        indep.pop(-1, None)
-        cond = {find_k_in_name(f, max_k): f for f in df.columns
-                if f.startswith('INTERPRETABILITY_CONDITIONAL_VOLUMN_PR_WITH_NDCG_HIT')
-                and f'W_{fix_w}' in f and f'M_{fix_m}' in f and f.endswith('WITH_SMOOTHING')}
-        cond.pop(-1, None)
-
-    elif investigated_parameter == 'w':
-        fix_k = cfg['default_selected_k']
-        fix_m = cfg['default_selected_n_interpretability_sensitivity_levels']
-        indep = {find_w_in_name(f, max_w): f for f in df.columns
-                 if f.startswith('INDEPENDENT_INTERPRETABILITY_NDCG_HIT')
-                 and f'K_{fix_k}' in f and f.endswith('WITH_SMOOTHING')}
-        indep.pop(-1, None)
-        cond = {find_w_in_name(f, max_w): f for f in df.columns
-                if f.startswith('INTERPRETABILITY_CONDITIONAL_VOLUMN_PR_WITH_NDCG_HIT')
-                and f'K_{fix_k}' in f and f'M_{fix_m}' in f and f.endswith('WITH_SMOOTHING')}
-        cond.pop(-1, None)
-
-    else:  # 'm'
-        fix_k = cfg['default_selected_k']
-        fix_w = cfg['default_selected_smoothing_window']
-        indep = {find_m_in_name(f, max_m): f for f in df.columns
-                 if f.startswith('INDEPENDENT_INTERPRETABILITY_NDCG_HIT')
-                 and f'K_{fix_k}' in f and f'W_{fix_w}' in f and f.endswith('WITH_SMOOTHING')}
-        indep.pop(-1, None)
-        cond = {find_m_in_name(f, max_m): f for f in df.columns
-                if f.startswith('INTERPRETABILITY_CONDITIONAL_VOLUMN_PR_WITH_NDCG_HIT')
-                and f'K_{fix_k}' in f and f'W_{fix_w}' in f and f.endswith('WITH_SMOOTHING')}
-        cond.pop(-1, None)
+    fix = {'k': cfg['default_selected_k'], 'w': cfg['default_selected_smoothing_window'],
+           'M': cfg['default_selected_n_interpretability_sensitivity_levels']}
+    find = {'k': (find_k_in_name, max_k), 'w': (find_w_in_name, max_w), 'm': (find_m_in_name, max_m)}
+    finder, max_value = find[investigated_parameter]
+    swept = 'M' if investigated_parameter == 'm' else investigated_parameter
+    others = {p: v for p, v in fix.items() if p != swept}
+    indep = {finder(f, max_value): f for f in df.columns
+             if _is(f, 'NDCG', **{p: v for p, v in others.items() if p != 'M'})}
+    indep.pop(-1, None)
+    if investigated_parameter == 'm':  # NDCG has no M: the NDCG at the fixed k, w (as before)
+        indep = {}
+    cond = {finder(f, max_value): f for f in df.columns if _is(f, 'AVUSI', **others)}
+    cond.pop(-1, None)
 
     return (
         list(dict(sorted(indep.items())).values()),
@@ -240,9 +236,9 @@ def load_dataset(dataset_name):
     selected_m = cfg.default_selected_n_interpretability_sensitivity_levels
 
     visualized_metrics = [
-        'FFVUS_PR',
-        f'INDEPENDENT_INTERPRETABILITY_NDCG_HIT_K_{selected_k}_W_{selected_w}_SCORE_WITH_SMOOTHING',
-        f'INTERPRETABILITY_CONDITIONAL_VOLUMN_PR_WITH_NDCG_HIT_K_{selected_k}_W_{selected_w}_M_{selected_m}_SCORE_COMBINATION_WITH_SMOOTHING',
+        vus_pr_name(vus_l(cfg)),
+        ndcg_name(selected_k, selected_w),
+        avusi_name(selected_k, selected_w, selected_m, vus_l(cfg)),
     ]
 
     visualized_algs = list(based_detector_map.keys()) + ['avg_ens']
@@ -317,7 +313,7 @@ def plot_combined_three_metrics_boxplot(datasets_data, save_path):
                 palette=my_palette, showmeans=True, meanprops=_BOXPLOT_MEAN_PROPS,
             )
             _style_boxplot_yticklabels(ax)
-            ax.set_xlabel(metric_name_map.get(metric, metric), fontsize=20)
+            ax.set_xlabel(paper_label(metric), fontsize=20)
             ax.set_ylabel('Detector/Ensembles', fontsize=20)
 
         for ax in axes[row_idx][1:]:
@@ -360,7 +356,7 @@ def plot_combined_three_metrics_boxplot_horizontal(datasets_data, save_path):
                 palette=my_palette, showmeans=True, meanprops=_BOXPLOT_MEAN_PROPS,
             )
             _style_boxplot_xticklabels(ax)
-            short_label = _format_metric_label(metric_name_map.get(metric, metric))
+            short_label = _format_metric_label(paper_label(metric))
             if col_idx == 0:
                 ax.set_ylabel(short_label, fontsize=16)
             else:
@@ -383,8 +379,9 @@ def plot_combined_three_metrics_boxplot_horizontal(datasets_data, save_path):
 def _reconstruct_metric_matrix(df_filtered, visualized_metrics, cfg):
     selected_k = cfg.default_selected_k
     selected_w = cfg.default_selected_smoothing_window
-    accuracy_metric = 'FFVUS_PR'
-    interp_metric = f'INDEPENDENT_INTERPRETABILITY_NDCG_HIT_K_{selected_k}_W_{selected_w}_SCORE_WITH_SMOOTHING'
+    accuracy_metric = vus_pr_name(vus_l(cfg))
+    interp_metric = ndcg_name(selected_k, selected_w)
+    addc, harc = (f'{kind}-k{selected_k}-w{selected_w}-L{vus_l(cfg)}' for kind in ('ADDC', 'HARC'))
 
     all_algs = list(based_detector_map.keys()) + ['avg_ens']
     only_base = df_filtered[df_filtered['algorithm'].isin(all_algs)][
@@ -409,8 +406,8 @@ def _reconstruct_metric_matrix(df_filtered, visualized_metrics, cfg):
         interp = metric_df.get(f'{interp_metric}/{alg}')
         if acc is not None and interp is not None:
             denom = (acc + interp).replace(0, np.nan)
-            metric_df[f'sum_acc_interp/{alg}'] = (acc + interp) / 2
-            metric_df[f'mul_acc_interp/{alg}'] = 2 * acc * interp / denom
+            metric_df[f'{addc}/{alg}'] = (acc + interp) / 2
+            metric_df[f'{harc}/{alg}'] = 2 * acc * interp / denom
 
     return metric_df
 
@@ -465,7 +462,7 @@ def _draw_ranking_to_ax(ax, ranking_data, metrics_ordered, bold_detectors=()):
 
     ax.set_yticks(range(len(metrics_ordered)))
     ax.set_yticklabels(
-        [_format_metric_label(metric_name_map.get(m, m)) for m in metrics_ordered],
+        [_format_metric_label(paper_label(m)) for m in metrics_ordered],
         fontsize=15, linespacing=1.2,
     )
     ax.set_xlabel('Average Ranking', fontsize=15)
@@ -499,8 +496,9 @@ def plot_combined_average_ranking(datasets_data, save_path):
             metric_df.to_csv(cache_path)
             print(f'Saved metric_matrix: {cache_path}')
 
-        metrics_with_trivial = visualized_metrics + ['sum_acc_interp', 'mul_acc_interp']
-        main_metrics = [m for m in metrics_with_trivial if 'CONDITIONAL_VOLUMN_PR_WITH_NDCG' in m]
+        k_w_l = f'-k{cfg.default_selected_k}-w{cfg.default_selected_smoothing_window}-L{vus_l(cfg)}'
+        metrics_with_trivial = visualized_metrics + ['ADDC' + k_w_l, 'HARC' + k_w_l]
+        main_metrics = [m for m in metrics_with_trivial if _params(m)[0] == 'AVUSI']
         for m in main_metrics:
             metrics_with_trivial.remove(m)
         metrics_with_trivial.extend(main_metrics)
@@ -701,7 +699,7 @@ def plot_critical_difference(datasets_data, save_path):
 
             # Row label: metric short name on left column only
             if col_idx == 0:
-                short = _format_metric_label(metric_name_map.get(metric, metric))
+                short = _format_metric_label(paper_label(metric))
                 ax.annotate(short, xy=(-0.2, 0.5), xycoords='axes fraction',
                             ha='right', va='center', fontsize=FONT_SIZE,
                             fontweight='bold', rotation=90)
@@ -760,7 +758,7 @@ def plot_kendall_tau_heatmap(datasets_data, save_path):
                         taus.append(tau)
                 tau_matrix[i, j] = tau_matrix[j, i] = float(np.mean(taus)) if taus else np.nan
 
-        labels = [_format_metric_label(metric_name_map.get(m, m)) for m in visualized_metrics]
+        labels = [_format_metric_label(paper_label(m)) for m in visualized_metrics]
         sns.heatmap(tau_matrix, ax=ax, annot=True, fmt='.2f', cmap='RdBu_r', vmin=-1, vmax=1,
                     xticklabels=labels, yticklabels=labels, cbar=False, square=True,
                     annot_kws={'fontsize': FONT_SIZE - 4})
@@ -913,37 +911,15 @@ def _get_time_cols_by_param(df, cfg, investigated_parameter):
     fix_w = cfg.default_selected_smoothing_window
     fix_m = cfg.default_selected_n_interpretability_sensitivity_levels
 
-    all_time_cols = [c for c in df.columns if c.endswith('_computation_time')]
-
-    if investigated_parameter == 'k':
-        indep = {
-            find_k_in_name(c, max_k): c for c in all_time_cols
-            if c.startswith('INDEPENDENT_INTERPRETABILITY_NDCG_HIT')
-            and f'W_{fix_w}' in c
-        }
-        cond = {
-            find_k_in_name(c, max_k): c for c in all_time_cols
-            if c.startswith('INTERPRETABILITY_CONDITIONAL_VOLUMN_PR_WITH_NDCG_HIT')
-            and f'W_{fix_w}' in c and f'M_{fix_m}' in c
-        }
-    elif investigated_parameter == 'w':
-        indep = {
-            find_w_in_name(c, max_w): c for c in all_time_cols
-            if c.startswith('INDEPENDENT_INTERPRETABILITY_NDCG_HIT')
-            and f'K_{fix_k}' in c
-        }
-        cond = {
-            find_w_in_name(c, max_w): c for c in all_time_cols
-            if c.startswith('INTERPRETABILITY_CONDITIONAL_VOLUMN_PR_WITH_NDCG_HIT')
-            and f'K_{fix_k}' in c and f'M_{fix_m}' in c
-        }
-    else:  # 'm'
-        indep = {}
-        cond = {
-            find_m_in_name(c, max_m): c for c in all_time_cols
-            if c.startswith('INTERPRETABILITY_CONDITIONAL_VOLUMN_PR_WITH_NDCG_HIT')
-            and f'K_{fix_k}' in c and f'W_{fix_w}' in c
-        }
+    fix = {'k': fix_k, 'w': fix_w, 'M': fix_m}
+    find = {'k': (find_k_in_name, max_k), 'w': (find_w_in_name, max_w), 'm': (find_m_in_name, max_m)}
+    finder, max_value = find[investigated_parameter]
+    swept = 'M' if investigated_parameter == 'm' else investigated_parameter
+    others = {p: v for p, v in fix.items() if p != swept}
+    indep = {} if investigated_parameter == 'm' else {
+        finder(c, max_value): c for c in df.columns
+        if _is(c, 'NDCG', time=True, **{p: v for p, v in others.items() if p != 'M'})}
+    cond = {finder(c, max_value): c for c in df.columns if _is(c, 'AVUSI', time=True, **others)}
 
     indep.pop(-1, None)
     cond.pop(-1, None)
@@ -1003,9 +979,9 @@ def plot_combined_computation_time(datasets_data, parameters, save_path):
 
         # VUS-PR: mean and std are constant regardless of parameter
         ffvus_mean = ffvus_std = None
-        if 'FFVUS_PR_computation_time' in df_avg.columns:
-            ffvus_mean = df_avg['FFVUS_PR_computation_time'].mean()
-            ffvus_std  = df_avg['FFVUS_PR_computation_time'].std()
+        if _vus_time(df_avg) in df_avg.columns:
+            ffvus_mean = df_avg[_vus_time(df_avg)].mean()
+            ffvus_std  = df_avg[_vus_time(df_avg)].std()
 
         for col_idx, param in enumerate(parameters):
             ax = axes[row_idx][col_idx]
@@ -1194,8 +1170,8 @@ def plot_computation_time_horizontal(datasets_data, parameters, save_path):
 
     for col_idx, (dataset_name, (df_full, _, _, cfg)) in enumerate(datasets_data.items()):
         df_avg = df_full[df_full['algorithm'] == 'avg_ens']
-        ffvus_mean = df_avg['FFVUS_PR_computation_time'].mean() \
-            if 'FFVUS_PR_computation_time' in df_avg.columns else None
+        ffvus_mean = df_avg[_vus_time(df_avg)].mean() \
+            if _vus_time(df_avg) in df_avg.columns else None
 
         for row_idx, param in enumerate(parameters):
             ax = axes[row_idx][col_idx]
@@ -1288,8 +1264,8 @@ def plot_compact_computation_time(datasets_data, parameters, save_path):
             df_avg = df_full[df_full['algorithm'] == 'avg_ens']
 
             ffvus_mean = None
-            if 'FFVUS_PR_computation_time' in df_avg.columns:
-                ffvus_mean = df_avg['FFVUS_PR_computation_time'].mean()
+            if _vus_time(df_avg) in df_avg.columns:
+                ffvus_mean = df_avg[_vus_time(df_avg)].mean()
 
             indep_xs, indep_cols, cond_xs, cond_cols = _get_time_cols_by_param(df_full, cfg, param)
 
@@ -1422,19 +1398,17 @@ def plot_time_complexity_vs_series_length(save_path):
 
         time_specs = [
             (
-                'FFVUS_PR_computation_time',
+                vus_pr_name(vus_l(ds_cfg)) + TIME_SUFFIX,
                 'VUS-PR',
                 random_colors[4], '^',
             ),
             (
-                f'INDEPENDENT_INTERPRETABILITY_NDCG_HIT_K_{selected_k}_W_{selected_w}'
-                f'_SCORE_WITH_SMOOTHING_computation_time',
+                ndcg_name(selected_k, selected_w) + TIME_SUFFIX,
                 f'NDCG@k (k={selected_k}, w={selected_w})',
                 random_colors[0], 'o',
             ),
             (
-                f'INTERPRETABILITY_CONDITIONAL_VOLUMN_PR_WITH_NDCG_HIT_K_{selected_k}_W_{selected_w}'
-                f'_M_{selected_m}_SCORE_COMBINATION_WITH_SMOOTHING_computation_time',
+                avusi_name(selected_k, selected_w, selected_m, vus_l(ds_cfg)) + TIME_SUFFIX,
                 f'aVUSi (k={selected_k}, w={selected_w}, M={selected_m})',
                 random_colors[2], 's',
             ),
@@ -1618,12 +1592,11 @@ def plot_vusi_curve(datasetname, time_series_id, visualized_detectors, save_path
     selected_w = cfg.default_selected_smoothing_window
     selected_m = cfg.default_selected_n_interpretability_sensitivity_levels
 
-    x_prefix = f'n_interpretability_sensitivity_levels_{selected_m}_M_list_M_'
-    y_prefix  = f'n_interpretability_sensitivity_levels_{selected_m}_vus_pr_list_M_'
+    avusi_col = avusi_name(selected_k, selected_w, selected_m, vus_l(cfg))
+    vuspr_col = vus_pr_name(vus_l(cfg))
+    x_cols = [m_level_column(avusi_col, i) for i in range(selected_m)]   # levels m_i
+    y_cols = [vusi_column(avusi_col, i) for i in range(selected_m)]      # VUS-PR at m_i
 
-    avusi_col = (f'INTERPRETABILITY_CONDITIONAL_VOLUMN_PR_WITH_NDCG_HIT_K_{selected_k}'
-                 f'_W_{selected_w}_M_{selected_m}_SCORE_COMBINATION_WITH_SMOOTHING')
-    vuspr_col = 'FFVUS_PR'
 
     # Load results.csv and filter for this time series
     df_results = pd.read_csv(RESULTS_PATHS[datasetname])
@@ -1657,10 +1630,6 @@ def plot_vusi_curve(datasetname, time_series_id, visualized_detectors, save_path
                     row = df_curve.loc[candidate]
                     break
             if row is not None:
-                x_cols = sorted([c for c in df_curve.columns if c.startswith(x_prefix)],
-                                key=lambda c: int(c.split('_M_')[-1]))
-                y_cols = sorted([c for c in df_curve.columns if c.startswith(y_prefix)],
-                                key=lambda c: int(c.split('_M_')[-1]))
                 x_vals_plot = row[x_cols].astype(float).values
                 y_vals = row[y_cols].astype(float).values
                 ax.fill_between(x_vals_plot, 0, y_vals, color=color, alpha=0.25,

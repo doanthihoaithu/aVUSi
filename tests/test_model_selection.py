@@ -26,20 +26,20 @@ def test_label_is_argmax_and_ties_go_to_first_detector():
     m = _metrics([('s1', 'paper', 'a', .2), ('s1', 'paper', 'b', .9), ('s1', 'paper', 'c', .5),
                   ('s2', 'paper', 'a', .7), ('s2', 'paper', 'b', .3), ('s2', 'paper', 'c', .7)])
     labels = build_labels.make_labels(m, DETS).set_index('series')
-    assert labels.loc['s1', 'label_AVUSI'] == 'b' and labels.loc['s1', 'label_AVUSI_id'] == 1
-    assert labels.loc['s2', 'label_AVUSI'] == 'a' and labels.loc['s2', 'n_tied_AVUSI'] == 2
+    assert labels.loc['s1', 'label_AVUSI-k5-w10-M50-L64'] == 'b' and labels.loc['s1', 'label_AVUSI-k5-w10-M50-L64_id'] == 1
+    assert labels.loc['s2', 'label_AVUSI-k5-w10-M50-L64'] == 'a' and labels.loc['s2', 'n_tied_AVUSI-k5-w10-M50-L64'] == 2
 
 
 def test_label_ignores_nan_and_non_detector_algorithms():
     m = _metrics([('s1', 'paper', 'a', np.nan), ('s1', 'paper', 'b', .4), ('s1', 'paper', 'c', .1),
                   ('s1', 'paper', 'avg_ens', .99)])
     labels = build_labels.make_labels(m, DETS).iloc[0]
-    assert labels['label_VUS_PR'] == 'b' and labels['n_missing_VUS_PR'] == 1
+    assert labels['label_VUS_PR-L64'] == 'b' and labels['n_missing_VUS_PR-L64'] == 1
 
 
 def test_all_nan_series_gets_no_label():
     m = _metrics([('s1', 'paper', d, np.nan) for d in DETS])
-    assert build_labels.make_labels(m, DETS).iloc[0]['label_NDCG_id'] == -1
+    assert build_labels.make_labels(m, DETS).iloc[0]['label_NDCG-k5-w10_id'] == -1
 
 
 def test_split_is_reproducible_disjoint_and_keeps_test():
@@ -87,12 +87,12 @@ def test_baselines_oracle_bounds_every_detector_and_random_is_the_mean():
     dets = evaluate_baselines.DETECTORS
     sets = ['train'] * 6 + ['val'] * 2 + ['test'] * 3
     rows = [(f's{i}', s, d, *rng.uniform(size=3)) for i, s in enumerate(sets) for d in dets + ['avg_ens']]
-    metrics = pd.DataFrame(rows, columns=['series', 'set', 'algorithm', 'VUS_PR', 'NDCG', 'AVUSI'])
+    metrics = pd.DataFrame(rows, columns=['series', 'set', 'algorithm', 'VUS_PR-L64', 'NDCG-k5-w10', 'AVUSI-k5-w10-M50-L64'])
     labels = build_labels.make_labels(metrics.assign(set='paper'), dets)
     split = labels.assign(set=labels.series.map(dict(zip(metrics.series, metrics.set))))
     out = evaluate_baselines.baseline_choices(metrics, split)
     assert set(out.set) == {'val', 'test'} and out.groupby('baseline').size().eq(5).all()
-    for m in ['VUS_PR', 'NDCG', 'AVUSI']:
+    for m in ['VUS_PR-L64', 'NDCG-k5-w10', 'AVUSI-k5-w10-M50-L64']:
         best = out[out.baseline.str.startswith('single:')].groupby('series')[m].max()
         oracle = out[out.baseline == f'oracle:{m}'].set_index('series')[m]
         pd.testing.assert_series_equal(oracle.sort_index(), best.sort_index(), check_names=False)

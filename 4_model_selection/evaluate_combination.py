@@ -1,7 +1,10 @@
 """
 M6 of MODEL_SELECTION_PLAN.md: combine the top-k detectors a selector ranks highest for a series, and recompute
-VUS-PR, NDCG@5 and aVUSi on the combined S and DCM (defaults k = 5, w = 10, M = 50), and NDCG@1 / aVUSi@1 (k = 1).
+VUS-PR, NDCG@5 and aVUSi@5 on the combined S and DCM (defaults L = 64, k = 5, w = 10, M = 50), and NDCG@1 / aVUSi@1 (k = 1).
 A file written before the k = 1 measures existed gets only those two added (same stored weights).
+--no-smoothing adds NDCG@k and aVUSi@k without DCM smoothing (w = 0; k = 5 and k = 1): NDCG-k5-w0,
+AVUSI-k5-w0-M50-L64, NDCG-k1-w0, AVUSI-k1-w0-M50-L64 (common.NOSMOOTH_MEASURES), the same way to the existing files.
+Measure names carry their parameters (common.py); every measure is computed from its name.
 
 Weights per series (from predictions/<selector>.csv): `average` = mean window probability, `vote` = share of
 windows; everything outside the top k is dropped and the rest renormalised (3-MSAD utils.compute_weighted_scores).
@@ -12,12 +15,15 @@ the k detectors:
 so k = 1 gives back the chosen detector and uniform weights over the 10 detectors give back AvgEns (--self-check).
 
     python 4_model_selection/evaluate_combination.py --self-check
-    python 4_model_selection/evaluate_combination.py --set val  --selectors convnet_w32_sqrtw-lr1e-3_AVUSI ...
+    python 4_model_selection/evaluate_combination.py --set val  --selectors convnet_w32_sqrtw-lr1e-3_AVUSI-k5-w10-M50-L64 ...
     python 4_model_selection/evaluate_combination.py --set test --from-val      # best (weighting, k) per selector on val
-    python 4_model_selection/evaluate_combination.py --set val --selectors static_AVUSI --weightings average
-                                     # baseline: uniform mix of the k detectors with the best train mean of AVUSI
+    python 4_model_selection/evaluate_combination.py --set val --selectors static_AVUSI-k5-w10-M50-L64 --weightings average
+                                     # baseline: uniform mix of the k detectors with the best train mean of aVUSi@5
     python 4_model_selection/evaluate_combination.py --set test --selectors avgens_d5 --weightings average --k 5
                                      # baseline: AvgEns over the d5 subset of common.DETECTOR_SUBSETS (AvgEns-5)
+                                     # (avgens_d10 --k 10: AvgEns over all 10 detectors)
+    python 4_model_selection/evaluate_combination.py --set test --no-smoothing 5 --weightings average --k 3 \
+        --selectors convnet_w32_noval-sqrtw-lr1e-3_AVUSI-k5-w10-M50-L64 ...   # add the w = 0 measures
 
 Outputs (tracked): results/settings_six/model_selection/combination/<set>/<selector>__<weighting>_k<k>.csv (one row per
 series; existing files are skipped) and combination_summary.csv (every file, both sets).
@@ -36,7 +42,8 @@ import pandas as pd
 
 MODULE_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, MODULE_DIR)
-from common import (DETECTOR_SUBSETS, DETECTORS, MEASURES_ALL, OUTPUT_DIR, REPO_DIR, SERIES_DIR,  # noqa: E402
+from common import (DETECTOR_SUBSETS, DETECTORS, MEASURES_ALL, NOSMOOTH_MEASURES, OUTPUT_DIR, REPO_DIR,  # noqa: E402
+                    SERIES_DIR, label_of, parse_name,
                     SET_MEMBERS, with_derived_labels)
 
 # 3_metric_calculator first: both folders have a utils.py, and metrics/ needs the 3_metric_calculator one.
@@ -73,8 +80,8 @@ def combine(S, DCM, weights):
 
 
 class Scorer:
-    """The measures at the defaults of conf/config.yaml (and k = 1 for NDCG1 / AVUSI1), computed as
-    recompute_metrics.compute_one does."""
+    """Any measure named as in common.py (parameters in the name), computed as recompute_metrics.compute_one does;
+    L and M must be those of conf/config.yaml (the VUS settings are not passed per measure)."""
 
     def __init__(self):
         from omegaconf import OmegaConf
@@ -88,21 +95,30 @@ class Scorer:
         from metrics.interpretability_metrics import AVUSI, IndependentNDCG
         self.FFVUS, self.AVUSI, self.NDCG = FFVUS, AVUSI, IndependentNDCG
 
-    def _ndcg(self, k, S, DL, DCM):
-        return float(self.NDCG(**rm._metric_kwargs(self.metric_cfg, k, self.w)).score_for_different_k(S, DL, DCM)[
-            (k, self.w)]['value'])
+    def _ndcg(self, k, S, DL, DCM, w=None):
+        w = self.w if w is None else w
+        return float(self.NDCG(**rm._metric_kwargs(self.metric_cfg, k, w)).score_for_different_k(S, DL, DCM)[
+            (k, w)]['value'])
 
-    def _avusi(self, k, L, S, DL, DCM):
+    def _avusi(self, k, L, S, DL, DCM, w=None):
+        w = self.w if w is None else w
         with contextlib.redirect_stdout(io.StringIO()):
-            res = self.AVUSI(**rm._metric_kwargs(self.metric_cfg, k, self.w, self.m)).score_for_different_k(L, S, DL, DCM)
-        return float(res[(k, self.w, self.m)]['value'])
+            res = self.AVUSI(**rm._metric_kwargs(self.metric_cfg, k, w, self.m)).score_for_different_k(L, S, DL, DCM)
+        return float(res[(k, w, self.m)]['value'])
 
     def __call__(self, L, DL, S, DCM, measures=MEASURES):
-        compute = {'VUS_PR': lambda: float(self.FFVUS(slope=self.metric_cfg['vus_slope']).score(L, S)['value']),
-                   'NDCG': lambda: self._ndcg(self.k, S, DL, DCM), 'NDCG1': lambda: self._ndcg(1, S, DL, DCM),
-                   'AVUSI': lambda: self._avusi(self.k, L, S, DL, DCM),
-                   'AVUSI1': lambda: self._avusi(1, L, S, DL, DCM)}
-        return {m: compute[m]() for m in measures}
+        def compute(name):
+            kind, p = parse_name(name)
+            if 'L' in p:
+                assert p['L'] == self.metric_cfg['vus_slope'], f'{name}: L differs from vus_slope of the config'
+            if kind == 'VUS_PR':
+                return float(self.FFVUS(slope=self.metric_cfg['vus_slope']).score(L, S)['value'])
+            if kind == 'NDCG':
+                return self._ndcg(p['k'], S, DL, DCM, w=p['w'])
+            assert kind == 'AVUSI' and p['M'] == self.m, name
+            return self._avusi(p['k'], L, S, DL, DCM, w=p['w'])
+
+        return {m: compute(m) for m in measures}
 
 
 def load_series(series):
@@ -129,7 +145,7 @@ def static_weights(metric):
 def subset_weights(subset):
     """Baseline without a selector ('avgens_<subset>'): uniform weights over a named detector subset (common.py), i.e.
     AvgEns restricted to it; run with k = the subset size. Same S/DCM as build_avg_ens_scores.py --detectors."""
-    detectors = DETECTOR_SUBSETS[subset]
+    detectors = DETECTORS if subset == f'd{len(DETECTORS)}' else DETECTOR_SUBSETS[subset]
     split = pd.read_csv(os.path.join(OUTPUT_DIR, 'split.csv')).set_index('series')
     values = np.array([1.0 if d in detectors else 0.0 for d in DETECTORS])
     return pd.DataFrame([values] * len(split), index=split.index, columns=DETECTORS), split['set']
@@ -149,14 +165,14 @@ def config_path(eval_set, selector, weighting, k):
     return os.path.join(COMB_DIR, eval_set, f'{selector}__{weighting}_k{k}.csv')
 
 
-def missing_measures(path):
+def missing_measures(path, measures=MEASURES):
     """Measures absent from an existing configuration file (written before the k = 1 measures existed)."""
-    return [m for m in MEASURES if m not in pd.read_csv(path, nrows=1).columns]
+    return [m for m in measures if m not in pd.read_csv(path, nrows=1).columns]
 
 
-def add_measures(eval_set, configs, scorer):
+def add_measures(eval_set, configs, scorer, measures=MEASURES):
     """Add the missing measures to existing files, from their stored weights (the other columns are kept)."""
-    todo = {c: missing_measures(config_path(eval_set, *c)) for c in configs if os.path.exists(config_path(eval_set, *c))}
+    todo = {c: missing_measures(config_path(eval_set, *c), measures) for c in configs if os.path.exists(config_path(eval_set, *c))}
     todo = {c: m for c, m in todo.items() if m}
     if not todo:
         return
@@ -180,9 +196,9 @@ def add_measures(eval_set, configs, scorer):
         os.replace(path + '.tmp', path)
 
 
-def run(eval_set, configs, scorer):
+def run(eval_set, configs, scorer, measures=MEASURES):
     """configs: list of (selector, weighting, k). Loads each series once and scores every missing config on it."""
-    add_measures(eval_set, configs, scorer)
+    add_measures(eval_set, configs, scorer, measures)
     todo = [c for c in configs if not os.path.exists(config_path(eval_set, *c))]
     print(f'{eval_set}: {len(configs)} configurations, {len(configs) - len(todo)} done, {len(todo)} to compute')
     if not todo:
@@ -201,7 +217,7 @@ def run(eval_set, configs, scorer):
             new_s, new_dcm = combine(S, DCM, w)
             row = {'series': s, 'set': eval_set, 'selector': sel, 'weighting': wt, 'k': k}
             row.update({f'w_{d}': w[j] for j, d in enumerate(DETECTORS)})
-            row.update(scorer(L, DL, new_s, new_dcm))
+            row.update(scorer(L, DL, new_s, new_dcm, measures))
             rows[(sel, wt, k)].append(row)
         if i % 20 == 0 or i == len(series):
             print(f'  [{i}/{len(series)}] {s} | {time.time() - t0:.0f}s', flush=True)
@@ -217,10 +233,10 @@ def summarise():
     if not files:
         return pd.DataFrame()
     df = pd.concat([pd.read_csv(f) for f in files], ignore_index=True)
+    measures = MEASURES + [m for m in NOSMOOTH_MEASURES if m in df.columns]
     df = df.reindex(columns=[*df.columns, *[m for m in MEASURES if m not in df.columns]])
-    summary = with_derived_labels(df.groupby(['set', 'selector', 'weighting', 'k'])[MEASURES].mean().reset_index())
-    summary['label_metric'] = summary.selector.str.rsplit('_', n=1).str[-1].replace({'PR': 'VUS_PR'})
-    summary.loc[summary.selector.str.startswith('avgens_'), 'label_metric'] = ''  # no label metric: fixed subset
+    summary = with_derived_labels(df.groupby(['set', 'selector', 'weighting', 'k'])[measures].mean().reset_index())
+    summary['label_metric'] = summary.selector.map(label_of).fillna('')  # '' for avgens_*: a fixed subset
     summary.to_csv(os.path.join(OUTPUT_DIR, 'combination_summary.csv'), index=False)
     return summary
 
@@ -266,6 +282,9 @@ def main(argv=None):
                    help='top-N mixing: number N of detectors mixed (not the k of NDCG@k / aVUSi@k)')
     p.add_argument('--weightings', nargs='+', choices=DEFAULT_WEIGHTINGS, default=DEFAULT_WEIGHTINGS)
     p.add_argument('--from-val', action='store_true', help='with --set test: only the best configuration per selector')
+    p.add_argument('--no-smoothing', nargs='*', type=int, choices=[5, 1], metavar='K',
+                   help='also NDCG@K and aVUSi@K with w = 0 for the cutoffs K given (default both 5 and 1): '
+                        + ', '.join(NOSMOOTH_MEASURES))
     p.add_argument('--self-check', action='store_true')
     args = p.parse_args(argv)
     scorer = Scorer()
@@ -277,7 +296,11 @@ def main(argv=None):
         configs = best_on_val(summarise(), args.selectors)
     else:
         configs = [(s, wt, k) for s in args.selectors for wt in args.weightings for k in args.k]
-    run(args.set, configs, scorer)
+    measures = list(MEASURES)
+    if args.no_smoothing is not None:
+        ks = args.no_smoothing or [5, 1]
+        measures += [m for m, (k, _) in NOSMOOTH_MEASURES.items() if k in ks]
+    run(args.set, configs, scorer, measures)
     summary = summarise()
     show = summary[summary.set == args.set].drop(columns='set')
     print(show.round(3).to_string(index=False))

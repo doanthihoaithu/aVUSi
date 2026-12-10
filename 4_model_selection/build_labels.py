@@ -7,7 +7,8 @@ Inputs: the per-series measures recomputed by 3_metric_calculator/recompute_metr
     2_anomaly_detector/results/settings_six/recomputed/default/results.csv            973 paper batches
     2_anomaly_detector/results/settings_six/recomputed/default-non-paper/results.csv  417 other batches
 Outputs (tracked, small):
-    results/settings_six/model_selection/metrics.csv  series, set, algorithm, VUS_PR, NDCG, AVUSI, NDCG1, AVUSI1 (11 algorithms incl.
+    results/settings_six/model_selection/metrics.csv  series, set, algorithm, VUS_PR-L64, NDCG-k5-w10, AVUSI-k5-w10-M50-L64,
+                                                      NDCG-k1-w10, AVUSI-k1-w10-M50-L64 (names of common.py; 11 algorithms incl.
                                                       AvgEns), the lookup table for evaluating selections
     results/settings_six/model_selection/split.csv    series, set (train | val | test), label_<metric> (detector name)
                                                       and label_<metric>_id (class index in common.DETECTORS), for the
@@ -29,7 +30,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import (DETECTORS, EXTRA_MEASURES, EXTRA_NON_PAPER_METRICS, EXTRA_PAPER_METRICS,  # noqa: E402
                     LABEL_METRICS, NON_PAPER_METRICS, OUTPUT_DIR, PAPER_METRICS, SELECTOR_LABELS, with_derived_labels)
 
-STRATIFY_METRIC = 'AVUSI'
+STRATIFY_METRIC = 'AVUSI-k5-w10-M50-L64'
 
 
 def load_metrics(paper_path=PAPER_METRICS, non_paper_path=NON_PAPER_METRICS):
@@ -37,8 +38,7 @@ def load_metrics(paper_path=PAPER_METRICS, non_paper_path=NON_PAPER_METRICS):
     frames = []
     for path, subset in ((paper_path, 'paper'), (non_paper_path, 'test')):
         df = pd.read_csv(path)
-        df = df[['test_batch_id', 'algorithm', *LABEL_METRICS.values()]].rename(
-            columns={v: k for k, v in LABEL_METRICS.items()})
+        df = df[['test_batch_id', 'algorithm', *LABEL_METRICS]]
         df.insert(0, 'series', df.pop('test_batch_id').str.replace(r'\.out$', '', regex=True))
         df.insert(1, 'set', subset)
         frames.append(df)
@@ -48,8 +48,7 @@ def load_metrics(paper_path=PAPER_METRICS, non_paper_path=NON_PAPER_METRICS):
         if not os.path.exists(path):
             print(f'No {os.path.relpath(path)}: {list(EXTRA_MEASURES)} left empty for those series')
             continue
-        df = pd.read_csv(path)[['test_batch_id', 'algorithm', *EXTRA_MEASURES.values()]].rename(
-            columns={v: k for k, v in EXTRA_MEASURES.items()})
+        df = pd.read_csv(path)[['test_batch_id', 'algorithm', *EXTRA_MEASURES]]
         df.insert(0, 'series', df.pop('test_batch_id').str.replace(r'\.out$', '', regex=True))
         extra.append(df)
     if extra:
@@ -144,9 +143,9 @@ def main(argv=None):
                                                                          index=DETECTORS, fill_value=0)
         ties = int((split[f'n_tied_{metric}'] > 1).sum())
         print(f'\nlabel_{metric} ({ties} series with a tie):\n{table.to_string()}')
-    agree = (split.label_VUS_PR == split.label_AVUSI).mean()
-    print(f'\nSame label under VUS_PR and AVUSI: {agree:.1%} of the series; '
-          f'NDCG and AVUSI: {(split.label_NDCG == split.label_AVUSI).mean():.1%}')
+    acc, interp, joint = (f'label_{m}' for m in LABEL_METRICS)
+    print(f'\nSame label under {acc[6:]} and {joint[6:]}: {(split[acc] == split[joint]).mean():.1%} of the series; '
+          f'{interp[6:]} and {joint[6:]}: {(split[interp] == split[joint]).mean():.1%}')
     print(f'Wrote {os.path.relpath(args.output_dir)}/split.csv ({len(split)} series) and metrics.csv ({len(metrics)} rows)')
 
 

@@ -13,6 +13,7 @@ from pandas import DataFrame
 from sklearn.preprocessing import MinMaxScaler
 
 from metrics.ffvus.ffvus_metrics import FFVUS
+from metrics.names import m_level_column, vusi_column
 
 
 def estimate_dimension_contribution_by_anomaly_score_with_a_buffer(
@@ -159,7 +160,7 @@ def process_metric_results(
             dimension_contribution
         )
         for key, metric_data in all_results_dict.items():
-            metric_id = metric.get_name_template().format(K=key[0], W=key[1])
+            metric_id = metric.result_name(*key)
             ready_metric_df.loc[test_filename, metric_id] = metric_data['value']
             ready_metric_df.loc[test_filename, f'{metric_id}_computation_time'] = metric_data['computation_time']
     elif isinstance(metric, AVUSI):
@@ -171,19 +172,15 @@ def process_metric_results(
         )
 
         for key, metric_data in all_results_dict.items():
-            if 'n_interpretability_sensitivity_levels' in key:
-                flatten_columns_l = [f'{key}_M_{m_index}' for m_index, m in enumerate(all_results_dict[key])]
-                vus_pr_with_interpretability_df.loc[test_filename, flatten_columns_l] = all_results_dict[key]
+            if 'n_interpretability_sensitivity_levels' in key:  # the levels m, stored below with each (k, w, M)
                 continue
-            metric_id = metric.get_name_template().format(K=key[0], W=key[1], M=key[2])
+            metric_id = metric.result_name(*key)
             ready_metric_df.loc[test_filename, metric_id] = metric_data['value']
             ready_metric_df.loc[test_filename, f'{metric_id}_computation_time'] = metric_data['computation_time']
 
-            assert f'n_interpretability_sensitivity_levels_{key[2]}_M_list' in all_results_dict, f'M_list should be in the results dict for interpretability sensitivity levels {key[2]}'
-            flatten_columns = [f'n_interpretability_sensitivity_levels_{key[2]}_vus_pr_list_M_{l_index}'
-                               for l_index, l in
-                               enumerate(
-                                   all_results_dict[f'n_interpretability_sensitivity_levels_{key[2]}_M_list'])]
-            vus_pr_with_interpretability_df.loc[test_filename, flatten_columns] = metric_data['vus_pr_list']
+            m_levels = all_results_dict[f'n_interpretability_sensitivity_levels_{key[2]}_M_list']
+            # the curve of this (k, w, M): levels m_i and VUS-PR at each (names carry k, w, M, L)
+            vus_pr_with_interpretability_df.loc[test_filename, [m_level_column(metric_id, i) for i in range(len(m_levels))]] = m_levels
+            vus_pr_with_interpretability_df.loc[test_filename, [vusi_column(metric_id, i) for i in range(len(m_levels))]] = metric_data['vus_pr_list']
     else:
         print(f'Skip metric {metric.name} since it is not supported')

@@ -5,7 +5,7 @@ partial_fit); here that diverged (val accuracy jumping between 0.0001 and 0.46 a
 gave NaN when every one-vs-rest score saturated, so the classifier is a multinomial logistic regression in PyTorch
 (full standardisation, Adam, the class weights of train_deep.py, epoch chosen on val window accuracy, fixed seeds).
 
-    python 4_model_selection/train_rocket.py --window-size 32 --label AVUSI [--class-weights sqrt] [--tag ...]
+    python 4_model_selection/train_rocket.py --window-size 32 --label AVUSI-k5-w10-M50-L64 [--class-weights sqrt] [--tag ...]
            [--num-kernels 1000]
 
 The MiniRocket features of all windows are computed once and cached (gitignored, ~11 GB for w = 32 and

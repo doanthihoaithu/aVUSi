@@ -6,6 +6,7 @@ import torch
 
 from metrics.Metric import Metric
 from metrics.ffvus.vus_torch import VUSTorch
+from metrics.names import vus_pr_name
 
 
 class FFVUS(Metric):
@@ -36,4 +37,4 @@ class FFVUS(Metric):
         return True
     @property
     def name(self) -> str:
-        return f'FFVUS_PR'
+        return vus_pr_name(self.slope)

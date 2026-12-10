@@ -1,4 +1,4 @@
-series,set,selector,weighting,k,w_cblof,w_auto_encoder,w_copod,w_denoising_auto_encoder,w_encdec_ad,w_hbos,w_omni_anomaly,w_random_black_forest,w_tran_ad,w_mtad_gat,VUS_PR,NDCG,AVUSI
+series,set,selector,weighting,k,w_cblof,w_auto_encoder,w_copod,w_denoising_auto_encoder,w_encdec_ad,w_hbos,w_omni_anomaly,w_random_black_forest,w_tran_ad,w_mtad_gat,VUS_PR-L64,NDCG-k5-w10,AVUSI-k5-w10-M50-L64
 synthetic_batch_1001,val,avgens_d5nd,average,5,0.2,0.0,0.2,0.2,0.2,0.0,0.2,0.0,0.0,0.0,0.3657747507095337,0.39716615262750615,0.4311975935101509
 synthetic_batch_1004,val,avgens_d5nd,average,5,0.2,0.0,0.2,0.2,0.2,0.0,0.2,0.0,0.0,0.0,0.5797330141067505,0.6629357794853097,0.6779007112979889
 synthetic_batch_1005,val,avgens_d5nd,average,5,0.2,0.0,0.2,0.2,0.2,0.0,0.2,0.0,0.0,0.0,0.1186785027384758,0.14929928887892255,0.15433746367692946

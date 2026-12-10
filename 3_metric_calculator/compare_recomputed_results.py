@@ -8,8 +8,7 @@ Compare recomputed measures with the reference results/<dataset>/results.csv (th
 Rows are matched on (algorithm, test_batch_id); only metric columns present in both files are compared
 (*_computation_time is machine-dependent and skipped). Reported per column: max |diff| and the number of rows above
 the tolerance. Reference rows or columns missing from the recomputation are listed. A value that is empty (NaN) in the
-reference but recomputed is only reported (e.g. the SMD scenarios, whose reference rows have only the older
-unsmoothed NDCG columns). Exit status 1 if any value differs by more than --tol, if the recomputation is NaN where
+reference but recomputed is only reported (e.g. the SMD scenario rows, which have no NDCG / aVUSi values). Exit status 1 if any value differs by more than --tol, if the recomputation is NaN where
 the reference has a value, or if nothing could be compared.
 """
 import argparse

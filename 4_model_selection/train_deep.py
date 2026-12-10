@@ -5,7 +5,7 @@ classes present in train), batch 128, 30 epochs, keep the epoch with the best wi
 val accuracy has not improved by 0.001 for 20 epochs. Differences: the fixed split of build_labels.py (val is never
 the test set) and fixed seeds.
 
-    python 4_model_selection/train_deep.py --model convnet --window-size 32 --label AVUSI
+    python 4_model_selection/train_deep.py --model convnet --window-size 32 --label AVUSI-k5-w10-M50-L64
     python 4_model_selection/train_deep.py ... --train-subset d5_AE-EncDec-HBOS-RBF-TranAD_eps0.01   # fewer classes
 
 Without a val set (a train subset that pooled the val series in, e.g. d10_all_eps0_cap60_train-val) every epoch is

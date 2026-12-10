@@ -9,6 +9,7 @@ from sklearn.metrics import ndcg_score
 from sklearn.metrics._ranking import _ndcg_sample_scores
 
 from metrics.ffvus.vus_torch import VUSTorch
+from metrics.names import avusi_name, ndcg_name
 from utils import estimate_dimension_contribution_by_anomaly_score_with_a_buffer
 
 
@@ -44,10 +45,11 @@ class IndependentNDCG:
 
     @property
     def name(self) -> str:
-        return f'IndepNDCG_k_{self.max_k}_w_{self.max_smoothing_window}_Score'.upper()
+        return ndcg_name(self.max_k, self.max_smoothing_window)
 
-    def get_name_template(self) -> str:
-        return 'IndepNDCG_k_{k}_w_{w}_Score'.upper()
+    def result_name(self, k, w) -> str:
+        """Stored name of the result of one (k, w) (metrics/names.py)."""
+        return ndcg_name(k, w)
 
     def score_for_different_k(self, y_score, y_true_multivariate: np.ndarray, dimension_contribution: np.ndarray) -> Dict:
         assert y_true_multivariate.ndim == 2
@@ -135,10 +137,12 @@ class AVUSI:
 
     @property
     def name(self) -> str:
-        return f'AVUSI_k_{self.max_k}_w_{self.max_smoothing_window}_m_{self.max_n_interpretability_sensitivity_levels}_Score'.upper()
+        return avusi_name(self.max_k, self.max_smoothing_window, self.max_n_interpretability_sensitivity_levels,
+                          self.vus_slope)
 
-    def get_name_template(self) -> str:
-        return 'AVUSI_k_{k}_w_{w}_m_{m}_Score'.upper()
+    def result_name(self, k, w, m) -> str:
+        """Stored name of the result of one (k, w, M) (metrics/names.py; L = vus_slope)."""
+        return avusi_name(k, w, m, self.vus_slope)
 
     def score_for_different_k(self, y_true_univariate, y_score_univariate, y_true_multivariate: np.ndarray, dimension_contribution_multivariate: np.ndarray) -> Dict:
         assert y_true_multivariate.ndim == 2

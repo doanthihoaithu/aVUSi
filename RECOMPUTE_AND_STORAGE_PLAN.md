@@ -78,10 +78,9 @@ Written as a new script instead of patching `synthetic_recompute_metrics.py` (le
 - Each (algorithm, series) is computed in a worker process and written atomically to
   `2_anomaly_detector/results/<ds>/recomputed/<grid>/<alg>/<s>.csv`; existing rows are skipped (resumable), then
   merged into `recomputed/<grid>/results.csv`. Never writes over `new_metrics/` or `results/`.
-- Column names follow `results/` (`FFVUS_PR`, `INDEPENDENT_INTERPRETABILITY_NDCG_HIT_K_{k}_W_{w}_SCORE_WITH_SMOOTHING`,
-  `INTERPRETABILITY_CONDITIONAL_VOLUMN_PR_WITH_NDCG_HIT_K_{k}_W_{w}_M_{m}_SCORE_COMBINATION_WITH_SMOOTHING`), not the
-  `INDEPNDCG_K_…`/`AVUSI_K_…` names the metric classes produce. `PR_AUC` is not recomputed.
-- `metrics/` untouched.
+- Column names follow `results/` and `metrics/names.py` (`VUS_PR-L64`, `NDCG-k{k}-w{w}`, `AVUSI-k{k}-w{w}-M{m}-L64`,
+  each also with `_computation_time`; older files are converted by `migrate_metric_names.py`). `PR_AUC` is not recomputed.
+- `metrics/` numerics untouched (only the result names, 2026-12-10).
 
 ### B3. Compare script ✅ 2026-12-08 — `3_metric_calculator/compare_recomputed_results.py`
 
@@ -89,7 +88,7 @@ Merges recomputed and reference on `(algorithm, test_batch_id)`; per metric colu
 `--tol` (1e-6), and values the recompute lost (NaN where the reference has one); `*_computation_time` ignored.
 Values that are empty in the reference but recomputed are only counted: the 168 SMD scenario rows have NaN in the
 new-style columns (they were scored with the older unsmoothed `INDEPENDENT_INTERPRETABILITY_NDCG_HIT_{1..10}_SCORE`
-columns). Exit 1 unless RESULT: MATCH.
+columns, since removed by `migrate_metric_names.py`). Exit 1 unless RESULT: MATCH.
 
 Smoke tests (2 series × a few algorithms, default grid): ASD, SMD and Synthetic all MATCH, max |diff| 6e-8 (VUS-PR),
 ≤ 1.4e-8 (aVUSi), 1e-16 (NDCG).

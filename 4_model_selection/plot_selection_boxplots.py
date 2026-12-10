@@ -1,5 +1,5 @@
 """
-Boxplots of VUS-PR, NDCG@5 and aVUSi per series, for the three selectors optimised for those measures (one trained on
+Boxplots of VUS-PR, NDCG@5 and aVUSi@5 (names with their parameters, common.py) per series, for the three selectors optimised for those measures (one trained on
 each label metric) next to the 10 detectors, AvgEns and the Oracle of each measure. Style follows Fig. 1 of the
 paper (reproduce_results/plot_figures_for_the_paper.py): grey detectors, orange AvgEns, white Oracle, boxes sorted
 by median, white dots = means.
@@ -13,11 +13,11 @@ by median, white dots = means.
     python 4_model_selection/plot_selection_boxplots.py --manuscript --horizontal   # panels stacked, names on x
     python 4_model_selection/plot_selection_boxplots.py --tag d5-sqrtw-lr1e-3 --subset d5 --no-static --horizontal
                                      # 5-class selectors: only their 5 detectors, AvgEns and Oracle over those 5
-    python 4_model_selection/plot_selection_boxplots.py --panels VUS_PR NDCG   # no aVUSi panel; adds _VUS_PR-NDCG
-                                                                              # to the file name
+    python 4_model_selection/plot_selection_boxplots.py --panels VUS_PR-L64 NDCG-k5-w10   # no aVUSi panel; adds
+                                                     # _VUS_PR-L64-NDCG-k5-w10 to the file name
     python 4_model_selection/plot_selection_boxplots.py --tag d5-sqrtw-lr1e-3 --subset d5 --no-static --horizontal \
         --weightings average --test-subset d5_ratio3_seed0   # all panels on the union of the balanced test subsets
-                                                             # (--test-subset-label AVUSI: only the aVUSi-balanced one)
+                                                             # (--test-subset-label AVUSI-k5-w10-M50-L64: only the aVUSi-balanced one)
     python 4_model_selection/plot_selection_boxplots.py --tag noval-sqrtw-lr1e-3 --k 1   # one figure per k: panels
         # VUS-PR, NDCG@1, aVUSi@1 and the selectors trained on those labels and on AddC@1, HarC@1 (--k 5: k = 5)
 
@@ -27,6 +27,7 @@ Output: figures/model_selection/boxplots_<set>_<pool>_<prefix or families>_<deci
 """
 import argparse
 import os
+import re
 import sys
 import textwrap
 
@@ -38,28 +39,32 @@ import pandas as pd  # noqa: E402
 import seaborn as sns  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import (DETECTOR_SUBSETS, DETECTORS, LABEL_METRICS, MEASURES_ALL, OUTPUT_DIR, REPO_DIR,  # noqa: E402
-                    SELECTOR_LABELS, SET_MEMBERS)
+from common import (DERIVED_LABELS, DETECTOR_SUBSETS, DETECTORS, LABEL_METRICS, MEASURES_ALL,  # noqa: E402
+                    NOSMOOTH_MEASURES, OUTPUT_DIR, REPO_DIR, SELECTOR_LABELS, SET_MEMBERS, VUS_PR, avusi_name,
+                    display_name, ndcg_name, parse_name, short_name, VUS_L, DEFAULT_W, DEFAULT_M)
 from evaluate_selection import evaluate  # noqa: E402
 
 MEASURES = MEASURES_ALL  # every measure in the tables; the k = 1 ones are NaN where not computed
 BASE_PANELS = list(LABEL_METRICS)  # default panels (the paper's measures at k = 5)
-MEASURE_NAMES = {'VUS_PR': 'VUS-PR', 'NDCG': 'NDCG@5', 'AVUSI': 'aVUSi@5', 'NDCG1': 'NDCG@1', 'AVUSI1': 'aVUSi@1'}
+# display names carry the measure's parameters (common.display_name): 'aVUSi@5 (w=10, M=50, L=64)'
+MEASURE_NAMES = {m: display_name(m) for m in [*MEASURES_ALL, *NOSMOOTH_MEASURES]}
 DETECTOR_NAMES = {'hbos': 'HBOS', 'denoising_auto_encoder': 'DAE', 'cblof': 'CBLOF', 'random_black_forest': 'RBF',
                   'auto_encoder': 'AE', 'tran_ad': 'TranAD', 'omni_anomaly': 'OmniAno.', 'mtad_gat': 'MTAD-GAT',
                   'copod': 'COPOD', 'encdec_ad': 'EncDec'}
-LABEL_NAMES = {**MEASURE_NAMES, 'ADDC': 'AddC@5', 'HARC': 'HarC@5', 'ADDC1': 'AddC@1', 'HARC1': 'HarC@1'}
-SELECTOR_NAMES = {m: f'MS-{LABEL_NAMES[m]}' for m in SELECTOR_LABELS}  # selector trained on label m
+LABEL_NAMES = {m: display_name(m) for m in SELECTOR_LABELS}
+# selector trained on label m: short tick label ('MS-aVUSi@5'), the parameters are given once in PARAMS_NOTE
+SELECTOR_NAMES = {m: f'MS-{short_name(m)}' for m in SELECTOR_LABELS}
+PARAMS_NOTE = (f'parameters: VUS-PR L={VUS_L}; NDCG@k w={DEFAULT_W}; aVUSi@k w={DEFAULT_W}, M={DEFAULT_M}, L={VUS_L}; '
+               f'AddC@k, HarC@k: arithmetic, harmonic mean of VUS-PR and NDCG@k')
 # as _METRIC_STYLE in the paper script; AddC / HarC (not in the paper's palette): tab10 brown, olive. Colours follow
-# the role, not the cutoff: a k = 1 label takes the colour of its k = 5 counterpart (one figure per k, see --k)
-SAME_ROLE = {'NDCG1': 'NDCG', 'AVUSI1': 'AVUSI', 'ADDC1': 'ADDC', 'HARC1': 'HARC'}
-SELECTOR_COLORS = {'VUS_PR': '#9467bd', 'NDCG': '#1f77b4', 'AVUSI': '#d62728', 'ADDC': '#8c564b', 'HARC': '#bcbd22'}
-ENSEMBLE_COLORS = {  # top-k mixing: light tint for `average` weights, medium tint for `vote` weights
+# the role (VUS-PR, NDCG, aVUSi, AddC, HarC), not the parameters: one figure per k, see --k
+ROLE_COLORS = {'VUS_PR': '#9467bd', 'NDCG': '#1f77b4', 'AVUSI': '#d62728', 'ADDC': '#8c564b', 'HARC': '#bcbd22'}
+ROLE_ENSEMBLE_COLORS = {  # top-k mixing: light tint for `average` weights, medium tint for `vote` weights
     'average': {'VUS_PR': '#cdb5e8', 'NDCG': '#9ecae9', 'AVUSI': '#f4a3a3', 'ADDC': '#c49c94', 'HARC': '#dbdb8d'},
     'vote': {'VUS_PR': '#ad88d4', 'NDCG': '#5fa2d6', 'AVUSI': '#e8676a', 'ADDC': '#a87b6f', 'HARC': '#cdcd55'},
 }
-for _colors in (SELECTOR_COLORS, *ENSEMBLE_COLORS.values()):
-    _colors.update({m: _colors[role] for m, role in SAME_ROLE.items()})
+SELECTOR_COLORS = {m: ROLE_COLORS[parse_name(m)[0]] for m in SELECTOR_LABELS}
+ENSEMBLE_COLORS = {wt: {m: c[parse_name(m)[0]] for m in SELECTOR_LABELS} for wt, c in ROLE_ENSEMBLE_COLORS.items()}
 WEIGHTING_NAMES = {'average': 'avg', 'vote': 'vote'}
 STATIC_COLOR = '#2ca02c'
 PALETTE = {**{n: '#CCCCCC' for n in DETECTOR_NAMES.values()}, 'AvgEns': '#FF7133', 'Oracle': 'white',
@@ -69,13 +74,16 @@ HATCHES = ['', '///', '...', 'xx']  # per selector family, in the order given
 HATCH_OF = {}  # display name -> hatch
 TITLE_FONTSIZE = 11
 # --k: panels and selector labels of one cutoff (AddC@k / HarC@k are built from VUS-PR and NDCG@k)
-K_PANELS = {5: ['VUS_PR', 'NDCG', 'AVUSI'], 1: ['VUS_PR', 'NDCG1', 'AVUSI1']}
-K_LABELS = {5: ['VUS_PR', 'NDCG', 'AVUSI', 'ADDC', 'HARC'], 1: ['VUS_PR', 'NDCG1', 'AVUSI1', 'ADDC1', 'HARC1']}
+K_PANELS = {k: [VUS_PR, ndcg_name(k), avusi_name(k)] for k in (5, 1)}
+K_LABELS = {k: [VUS_PR, ndcg_name(k), avusi_name(k), *[m for m in DERIVED_LABELS if parse_name(m)[1]['k'] == k]]
+            for k in (5, 1)}
 
 
 def measure_of(name):
-    """Label metric of a selector row ('[<family> ]MS-<measure>[ avg-topN|vote-topN]'), or None."""
-    return next((m for m in SELECTOR_LABELS if SELECTOR_NAMES[m] in name.split()), None)
+    """Label metric of a selector row ('[<family> ]MS-<measure>[ avg-topN|vote-topN]'), or None (the longest
+    selector name that is a whole part of the row name)."""
+    found = [m for m in SELECTOR_LABELS if re.search(r'(^| )' + re.escape(SELECTOR_NAMES[m]) + r'( |$)', name)]
+    return max(found, key=lambda m: len(SELECTOR_NAMES[m]), default=None)
 
 
 def combination_rows(eval_set, selector_prefix, family='', static=True, weightings=('average', 'vote'),
@@ -111,7 +119,7 @@ def combination_rows(eval_set, selector_prefix, family='', static=True, weightin
             out.append((name, load(best)))
     g = val[val.selector.str.startswith('static_')]
     if static and not g.empty:
-        best = g.sort_values(['AVUSI', 'k'], ascending=[False, True]).iloc[0]
+        best = g.sort_values(['AVUSI-k5-w10-M50-L64', 'k'], ascending=[False, True]).iloc[0]
         df = load(best)
         used = [DETECTOR_NAMES[c[2:]] for c in df.columns if c.startswith('w_') and df[c].iloc[0] > 0]
         name = 'Static ' + '+'.join(used)
@@ -135,7 +143,7 @@ def avg_ens_rows(eval_set, metrics, subset):
 
 def long_table(eval_set, families, decision, with_combination=True, weightings=('average', 'vote'), static=True,
                subset=None, labels=SELECTOR_LABELS):
-    """series, algorithm (display name), VUS_PR, NDCG, AVUSI on one set; Oracle is per measure (max over detectors).
+    """series, algorithm (display name), one column per measure on one set; Oracle is per measure (max over detectors).
     families: [(display prefix, selector prefix)]; the display prefix is '' when there is one family.
     subset: name in common.DETECTOR_SUBSETS for selectors trained on that subset only: the base detectors, AvgEns and
     Oracle are then those of the subset (the other detectors are left out of the figure)."""
@@ -275,7 +283,7 @@ def main(argv=None):
     p.add_argument('--families', nargs='+', metavar='NAME=PREFIX',
                    help='several selector families, e.g. ConvNet=convnet_w32_sqrtw-lr1e-3 (overrides --model/--tag)')
     p.add_argument('--panels', nargs='+', choices=MEASURES, default=BASE_PANELS,
-                   help='measures to draw, one panel each (NDCG1 / AVUSI1: k = 1)')
+                   help='measures to draw, one panel each (names of common.py, e.g. NDCG-k1-w10)')
     p.add_argument('--k', type=int, choices=sorted(K_PANELS),
                    help='one figure per NDCG/aVUSi cutoff: panels VUS-PR, NDCG@k, aVUSi@k and only the selectors '
                         'trained on those labels and on AddC@k, HarC@k; adds _k<k> to the file name')
@@ -294,11 +302,11 @@ def main(argv=None):
                    help='panels stacked, vertical boxes with names along the x axis; adds _horizontal to the file name')
     p.add_argument('--name', help='output file stem under figures/model_selection/ (default: built from the options)')
     p.add_argument('--manuscript', action='store_true',
-                   help='= --weightings average --panels VUS_PR NDCG --no-static --no-title '
+                   help='= --weightings average --panels VUS_PR-L64 NDCG-k5-w10 --no-static --no-title '
                         '--name boxplots_test_convnet_selection_manuscript (ConvNet defaults)')
     args = p.parse_args(argv)
     if args.manuscript:
-        args.weightings, args.panels, args.no_static, args.no_title = ['average'], ['VUS_PR', 'NDCG'], True, True
+        args.weightings, args.panels, args.no_static, args.no_title = ['average'], ['VUS_PR-L64', 'NDCG-k5-w10'], True, True
         args.name = args.name or f'boxplots_{args.set}_{args.model}_selection_manuscript'
 
     labels = K_LABELS[5]  # without --k: the selectors at k = 5 (k = 1 ones only with --k 1, never in the same figure)
@@ -340,7 +348,7 @@ def main(argv=None):
     set_desc = {'paper': 'train set (the selectors\' training series, in-sample)', 'test': 'test set'}.get(
         args.set, f'{args.set} set')
     data = data_desc(families[0][1], labels)
-    ks = '; @k: cutoff k of NDCG@k and aVUSi@k, unrelated to N'
+    ks = f'; @k: cutoff k of NDCG@k and aVUSi@k, unrelated to N;\n{PARAMS_NOTE}'
     title = (f'Synthetic, {set_desc} ({series_desc}), {pool}: selectors {selectors} trained on each measure\n'
              + (f'{data}\n' if data else '') +
              f'(AvgEns and Oracle over the same detectors; MS-<measure>: one detector, {args.decision}{mixing}{ks})')

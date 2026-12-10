@@ -2,7 +2,7 @@
 M5 of MODEL_SELECTION_PLAN.md: evaluate selectors by the measures of the detector they choose per series (lookup in
 metrics.csv), next to the M2 baselines.
 
-    python 4_model_selection/evaluate_selection.py [--set val|test] [--selectors convnet_w32_AVUSI ...]
+    python 4_model_selection/evaluate_selection.py [--set val|test] [--selectors convnet_w32_AVUSI-k5-w10-M50-L64 ...]
 
 Each predictions/<selector>.csv (from train_deep.py) gives two decisions per series:
     vote       the detector most windows predict (ties -> higher mean probability)
