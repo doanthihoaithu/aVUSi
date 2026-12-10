@@ -176,25 +176,30 @@ def long_table(eval_set, families, decision, with_combination=True, weightings=(
 
 def data_desc(selector_prefix, labels):
     """Train / test description of a selector family, from its predictions (set per series) and training log."""
+    counts, epochs = [], None
     for m in labels:
         path = os.path.join(OUTPUT_DIR, 'predictions', f'{selector_prefix}_{m}.csv')
-        if os.path.exists(path):
-            break
-    else:
+        if not os.path.exists(path):
+            continue
+        n = pd.read_csv(path, usecols=['series', 'set']).groupby('set').series.nunique()
+        counts.append({k: int(n.get(k, 0)) for k in ('train', 'val', 'test', 'dropped')})
+        log = os.path.join(OUTPUT_DIR, 'training', f'{selector_prefix}_{m}.csv')
+        if epochs is None and os.path.exists(log):
+            epochs = len(pd.read_csv(log))
+    if not counts:
         return ''
-    n = pd.read_csv(path, usecols=['series', 'set']).groupby('set').series.nunique()
-    train, val, test, dropped = (int(n.get(k, 0)) for k in ('train', 'val', 'test', 'dropped'))
-    log = path.replace(os.sep + 'predictions' + os.sep, os.sep + 'training' + os.sep)
-    epochs = len(pd.read_csv(log)) if os.path.exists(log) else None
-    paper = train + val + dropped
-    # paper series: the batches of the paper's results; the others are the test set
-    if dropped:
-        out = f'Train: {train} of the {paper} paper series (one class-balanced subset for all selectors)'
-    elif val:
-        out = f'Train: {train} of the {paper} paper series'
+    c = pd.DataFrame(counts)
+    val, test = int(c.val.iloc[0]), int(c.test.iloc[0])
+    lo, hi = int(c.train.min()), int(c.train.max())
+    pool = int((c.train + c.dropped).iloc[0])  # series the train subset was taken from
+    # paper series: the batches of the paper's results (train + val of build_labels.py); the others are the test set
+    if not c.dropped.any():
+        out = f'Train: the {lo} train series' if val else f'Train: all {lo} paper series (train + val pooled)'
+    elif lo == hi:
+        out = f'Train: {lo} of the {pool} {"train" if val else "paper"} series (one subset for all selectors)'
     else:
-        out = f'Train: all {train} paper series (train + val pooled)'
-    out += (f', model of the best epoch on the other {val} (val)' if val else
+        out = f'Train: {lo}-{hi} of the {pool} {"train" if val else "paper"} series (subset per selector)'
+    out += (f', model of the best epoch on the {val} val series' if val else
             ', no val set, model of the last epoch' + (f' ({epochs})' if epochs else ''))
     return out + f'. Test: the {test} non-paper series, never used in training.'
 
@@ -207,9 +212,8 @@ def plot(table, title, save_stem, panels=BASE_PANELS, horizontal=False):
         size = [0.42 * n_rows + 1.5, 3.6 * len(panels)]
     else:
         size = [6.3 * len(panels), 0.48 * n_rows + 1]
-    if title:  # wrap to the figure width, so a long title does not widen the saved (tight) figure, and add its height
+    if title:  # wrap to the figure width, so a long title does not widen the saved (tight) figure
         title = '\n'.join(textwrap.fill(line, int(size[0] * 8.5 * 15 / TITLE_FONTSIZE)) for line in title.split('\n'))
-        size[1] += 0.3 * TITLE_FONTSIZE / 15 * (title.count('\n') + 1)
     fig, axes = plt.subplots(*((len(panels), 1) if horizontal else (1, len(panels))), figsize=size, squeeze=False)
     axes = axes[:, 0] if horizontal else axes[0]
     for ax, m in zip(axes, panels):
@@ -247,9 +251,9 @@ def plot(table, title, save_stem, panels=BASE_PANELS, horizontal=False):
         axes[-1].set_xlabel('Detector / ensemble / selector', fontsize=14)
     else:
         axes[0].set_ylabel('Detector / ensemble / selector', fontsize=14)
-    if title:
-        fig.suptitle(title, fontsize=TITLE_FONTSIZE)
     fig.tight_layout()
+    if title:  # above the axes (the tight bounding box of the saved figure grows to include it), so it never overlaps
+        fig.suptitle(title, fontsize=TITLE_FONTSIZE, y=1.0, va='bottom')
     os.makedirs(os.path.dirname(save_stem), exist_ok=True)
     for ext in ('pdf', 'png'):
         fig.savefig(f'{save_stem}.{ext}', dpi=300, bbox_inches='tight')
@@ -296,7 +300,7 @@ def main(argv=None):
         args.weightings, args.panels, args.no_static, args.no_title = ['average'], ['VUS_PR', 'NDCG'], True, True
         args.name = args.name or f'boxplots_{args.set}_{args.model}_selection_manuscript'
 
-    labels = SELECTOR_LABELS
+    labels = K_LABELS[5]  # without --k: the selectors at k = 5 (k = 1 ones only with --k 1, never in the same figure)
     if args.k:
         args.panels, labels = K_PANELS[args.k], K_LABELS[args.k]
     if args.families:
