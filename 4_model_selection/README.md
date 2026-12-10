@@ -44,9 +44,9 @@ python 4_model_selection/plot_selection_boxplots.py --tag d5-sqrtw-lr1e-3 --subs
        --weightings average [--panels VUS_PR NDCG] [--test-subset d5_ratio3_seed0 [--test-subset-label AVUSI]]
 ```
 
-Labels from the paper's post-hoc combinations (`common.DERIVED_LABELS`, `--label ADDC | HARC`): AddC / HarC =
-arithmetic / harmonic mean of VUS-PR and NDCG@k per (series, detector). They are selector labels only (columns
-`label_ADDC*`, `label_HARC*` of `split.csv`).
+Labels from the paper's post-hoc combinations (`common.DERIVED_LABELS`): AddC@k / HarC@k = arithmetic / harmonic
+mean of VUS-PR and NDCG@k per (series, detector), for k = 5 (`--label ADDC | HARC`) and k = 1 (`--label ADDC1 | HARC1`).
+They are selector labels only (columns `label_ADDC*`, `label_HARC*` of `split.csv`).
 
 Measures at k = 1 (`common.EXTRA_MEASURES`): NDCG@1 (`NDCG1`) and aVUSi@1 (`AVUSI1`, w = 10, M = 50) are both
 measures and selector labels. Paper series take them from `results/settings_six/results.csv`, the 417 non-paper series
@@ -61,7 +61,7 @@ python 4_model_selection/evaluate_combination.py --set paper --selectors convnet
        --k 3 --weightings average   # --set paper = the 973 training series (train + val)
 python 4_model_selection/plot_selection_boxplots.py --tag noval-sqrtw-lr1e-3 --weightings average --no-static \
        --horizontal --set paper --k 1   # one figure per cutoff: --k 1 (VUS-PR, NDCG@1, aVUSi@1 and their
-                                         # selectors) or --k 5 (NDCG@5, aVUSi@5, plus AddC / HarC); file name _k<k>
+                                         # selectors, AddC@1, HarC@1) or --k 5 (the same at k = 5); file name _k<k>
 ```
 
 `evaluate_combination.py` adds a measure missing from a stored configuration by recomputing it from the stored
@@ -89,7 +89,7 @@ Figure names: `boxplots_<set>_<pool>_<selectors>_<decision>[_with_ensembles][_<p
 
 | Output | Tracked | Content |
 |---|---|---|
-| `results/settings_six/model_selection/split.csv` | yes | per series: `set` (train 778 / val 195 / test 417), `label_<VUS_PR\|NDCG\|AVUSI\|NDCG1\|AVUSI1\|ADDC\|HARC>` (detector name), `_id` (class index in `common.DETECTORS`), `n_tied_*` |
+| `results/settings_six/model_selection/split.csv` | yes | per series: `set` (train 778 / val 195 / test 417), `label_<VUS_PR\|NDCG\|AVUSI\|NDCG1\|AVUSI1\|ADDC\|HARC\|ADDC1\|HARC1>` (detector name), `_id` (class index in `common.DETECTORS`), `n_tied_*` |
 | `results/settings_six/model_selection/metrics.csv` | yes | per (series, algorithm), 11 algorithms incl. AvgEns: `VUS_PR`, `NDCG`, `AVUSI` at k = 5, w = 10, M = 50, and `NDCG1`, `AVUSI1` at k = 1 — the lookup table for evaluating selections |
 | `results/settings_six/model_selection/baselines_{per_series,summary}.csv` | yes | val/test values of single detectors, best-on-train, AvgEns, random (expectation) and the per-measure oracles |
 | `results/settings_six/model_selection/train_subsets/<name>/` | yes | labels among a detector subset per label metric (near-ties dropped, optionally undersampled), class counts |

@@ -40,14 +40,19 @@ SET_MEMBERS = {'train': ['train'], 'val': ['val'], 'test': ['test'], 'paper': ['
 # Selector labels derived from the measures above (not measures themselves: metrics.csv, the panels and the recomputed
 # measures keep the three of LABEL_METRICS). AddC / HarC = arithmetic / harmonic mean of VUS-PR and NDCG@k, the two
 # post-hoc combination baselines of the paper (Eq. add_comb_vs_har_comb; HarC = 0 when both are 0).
-DERIVED_LABELS = {'ADDC': ('VUS_PR', 'NDCG', 'arithmetic'), 'HARC': ('VUS_PR', 'NDCG', 'harmonic')}
+# AddC@k / HarC@k: arithmetic / harmonic mean of VUS-PR and NDCG@k (ADDC, HARC: k = 5; ADDC1, HARC1: k = 1)
+DERIVED_LABELS = {'ADDC': ('VUS_PR', 'NDCG', 'arithmetic'), 'HARC': ('VUS_PR', 'NDCG', 'harmonic'),
+                  'ADDC1': ('VUS_PR', 'NDCG1', 'arithmetic'), 'HARC1': ('VUS_PR', 'NDCG1', 'harmonic')}
 SELECTOR_LABELS = [*LABEL_METRICS, *EXTRA_MEASURES, *DERIVED_LABELS]
 
 
 def with_derived_labels(df):
-    """df with one column per measure of LABEL_METRICS -> the same with the DERIVED_LABELS columns added."""
+    """df with one column per measure -> the same with the DERIVED_LABELS columns added (those whose two measures
+    are columns of df)."""
     df = df.copy()
     for name, (acc, interp, mean) in DERIVED_LABELS.items():
+        if acc not in df or interp not in df:
+            continue
         a, b = df[acc], df[interp]
         if mean == 'arithmetic':
             df[name] = (a + b) / 2

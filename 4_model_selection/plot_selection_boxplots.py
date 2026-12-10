@@ -19,7 +19,7 @@ by median, white dots = means.
         --weightings average --test-subset d5_ratio3_seed0   # all panels on the union of the balanced test subsets
                                                              # (--test-subset-label AVUSI: only the aVUSi-balanced one)
     python 4_model_selection/plot_selection_boxplots.py --tag noval-sqrtw-lr1e-3 --k 1   # one figure per k: panels
-        # VUS-PR, NDCG@1, aVUSi@1 and the selectors trained on those labels (--k 5: NDCG@5, aVUSi@5, plus AddC/HarC)
+        # VUS-PR, NDCG@1, aVUSi@1 and the selectors trained on those labels and on AddC@1, HarC@1 (--k 5: k = 5)
 
 Inputs: results/settings_six/model_selection/{metrics,split}.csv and predictions/<model>_w<w>[_<tag>]_<label>.csv
 Output: figures/model_selection/boxplots_<set>_<pool>_<prefix or families>_<decision>[_with_ensembles][_horizontal].{pdf,png}
@@ -48,16 +48,17 @@ MEASURE_NAMES = {'VUS_PR': 'VUS-PR', 'NDCG': 'NDCG@5', 'AVUSI': 'aVUSi@5', 'NDCG
 DETECTOR_NAMES = {'hbos': 'HBOS', 'denoising_auto_encoder': 'DAE', 'cblof': 'CBLOF', 'random_black_forest': 'RBF',
                   'auto_encoder': 'AE', 'tran_ad': 'TranAD', 'omni_anomaly': 'OmniAno.', 'mtad_gat': 'MTAD-GAT',
                   'copod': 'COPOD', 'encdec_ad': 'EncDec'}
-LABEL_NAMES = {**MEASURE_NAMES, 'ADDC': 'AddC', 'HARC': 'HarC'}  # selector labels: the measures, AddC and HarC
+LABEL_NAMES = {**MEASURE_NAMES, 'ADDC': 'AddC@5', 'HARC': 'HarC@5', 'ADDC1': 'AddC@1', 'HARC1': 'HarC@1'}
 SELECTOR_NAMES = {m: f'MS-{LABEL_NAMES[m]}' for m in SELECTOR_LABELS}  # selector trained on label m
-# as _METRIC_STYLE in the paper script; the others (not in the paper's palette): tab10 brown, olive, cyan, pink
+# as _METRIC_STYLE in the paper script; the others (not in the paper's palette): tab10 brown, olive, cyan, pink and
+# tab20b indigo, dark green
 SELECTOR_COLORS = {'VUS_PR': '#9467bd', 'NDCG': '#1f77b4', 'AVUSI': '#d62728', 'ADDC': '#8c564b', 'HARC': '#bcbd22',
-                   'NDCG1': '#17becf', 'AVUSI1': '#e377c2'}
+                   'NDCG1': '#17becf', 'AVUSI1': '#e377c2', 'ADDC1': '#393b79', 'HARC1': '#637939'}
 ENSEMBLE_COLORS = {  # top-k mixing: light tint for `average` weights, medium tint for `vote` weights
     'average': {'VUS_PR': '#cdb5e8', 'NDCG': '#9ecae9', 'AVUSI': '#f4a3a3', 'ADDC': '#c49c94', 'HARC': '#dbdb8d',
-                'NDCG1': '#9edae5', 'AVUSI1': '#f7b6d2'},
+                'NDCG1': '#9edae5', 'AVUSI1': '#f7b6d2', 'ADDC1': '#9c9ede', 'HARC1': '#b5cf6b'},
     'vote': {'VUS_PR': '#ad88d4', 'NDCG': '#5fa2d6', 'AVUSI': '#e8676a', 'ADDC': '#a87b6f', 'HARC': '#cdcd55',
-             'NDCG1': '#5bcfdc', 'AVUSI1': '#ec93c8'},
+             'NDCG1': '#5bcfdc', 'AVUSI1': '#ec93c8', 'ADDC1': '#6b6ecf', 'HARC1': '#8ca252'},
 }
 WEIGHTING_NAMES = {'average': 'avg', 'vote': 'vote'}
 STATIC_COLOR = '#2ca02c'
@@ -67,9 +68,9 @@ MEAN_PROPS = {'marker': 'o', 'markerfacecolor': 'white', 'markeredgecolor': 'bla
 HATCHES = ['', '///', '...', 'xx']  # per selector family, in the order given
 HATCH_OF = {}  # display name -> hatch
 TITLE_FONTSIZE = 11
-# --k: panels and selector labels of one cutoff (AddC / HarC are built from NDCG@5, so they belong to k = 5)
+# --k: panels and selector labels of one cutoff (AddC@k / HarC@k are built from VUS-PR and NDCG@k)
 K_PANELS = {5: ['VUS_PR', 'NDCG', 'AVUSI'], 1: ['VUS_PR', 'NDCG1', 'AVUSI1']}
-K_LABELS = {5: ['VUS_PR', 'NDCG', 'AVUSI', 'ADDC', 'HARC'], 1: ['VUS_PR', 'NDCG1', 'AVUSI1']}
+K_LABELS = {5: ['VUS_PR', 'NDCG', 'AVUSI', 'ADDC', 'HARC'], 1: ['VUS_PR', 'NDCG1', 'AVUSI1', 'ADDC1', 'HARC1']}
 
 
 def measure_of(name):
@@ -247,7 +248,7 @@ def main(argv=None):
                    help='measures to draw, one panel each (NDCG1 / AVUSI1: k = 1)')
     p.add_argument('--k', type=int, choices=sorted(K_PANELS),
                    help='one figure per NDCG/aVUSi cutoff: panels VUS-PR, NDCG@k, aVUSi@k and only the selectors '
-                        'trained on those labels (k = 5 also AddC, HarC); adds _k<k> to the file name')
+                        'trained on those labels and on AddC@k, HarC@k; adds _k<k> to the file name')
     p.add_argument('--no-static', action='store_true', help='leave out the static top-k mix')
     p.add_argument('--subset', choices=sorted(DETECTOR_SUBSETS),
                    help='selectors trained on this detector subset (e.g. d5): show only its detectors, with AvgEns '
