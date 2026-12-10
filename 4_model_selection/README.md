@@ -89,6 +89,10 @@ python 4_model_selection/plot_selection_boxplots.py --tag noval-sqrtw-lr1e-3 --w
        --horizontal [--test-subset d10_ratio3_seed0]
 ```
 
+Pareto view on the two base measures (mean VUS-PR vs mean NDCG@k per selector, one panel per k and decision; Pareto
+front marked): `python 4_model_selection/plot_selection_pareto.py --tag noval-sqrtw-lr1e-3 [--set paper]`
+(`--tag d5-noval-sqrtw-lr1e-3 --subset d5 --ks 1` for the 5-detector pool) -> `pareto_<set>_<pool>_<selectors>_<decision>`.
+
 Figure names: `boxplots_<set>_<pool>_<selectors>_<decision>[_with_ensembles][_<panels>][_bal-<subset>[-<label>]]`
 `[_horizontal]`, with `<pool>` = `d10` (all detectors), `d5` or `d5nd`.
 
