@@ -64,7 +64,7 @@ def panel(ax, means, nd, title, margin=0.08):
     pad_x, pad_y = 0.08 * (xs.max() - xs.min()) + 0.005, 0.08 * (ys.max() - ys.min()) + 0.005
     ax.set_xlim(xs.min() - pad_x, xs.max() + pad_x)
     ax.set_ylim(ys.min() - pad_y, ys.max() + pad_y)
-    ax.legend(fontsize=8.5, loc='lower left', framealpha=0.9)
+    ax.legend(fontsize=8.5, loc='best', framealpha=0.9)
     ax.set_title(title, fontsize=11)
     ax.set_xlabel('mean VUS-PR')
     ax.set_ylabel(f'mean {MEASURE_NAMES[nd]}')
