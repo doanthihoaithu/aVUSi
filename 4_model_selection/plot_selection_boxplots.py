@@ -8,7 +8,7 @@ by median, white dots = means.
     python 4_model_selection/plot_selection_boxplots.py --set val --decision mean_prob
     python 4_model_selection/plot_selection_boxplots.py --families ConvNet=convnet_w32_sqrtw-lr1e-3 \
         ROCKET=rocket_w32_sqrtw-wd1e-2-k1000                    # several selector families in one figure (hatched 2nd)
-    python 4_model_selection/plot_selection_boxplots.py --manuscript    # ConvNet, avg-k only, VUS-PR and NDCG panels,
+    python 4_model_selection/plot_selection_boxplots.py --manuscript    # ConvNet, avg-topN only, VUS-PR and NDCG panels,
                                                                         # no static mix, no title
     python 4_model_selection/plot_selection_boxplots.py --manuscript --horizontal   # panels stacked, names on x
     python 4_model_selection/plot_selection_boxplots.py --tag d5-sqrtw-lr1e-3 --subset d5 --no-static --horizontal
@@ -74,7 +74,7 @@ K_LABELS = {5: ['VUS_PR', 'NDCG', 'AVUSI', 'ADDC', 'HARC'], 1: ['VUS_PR', 'NDCG1
 
 
 def measure_of(name):
-    """Label metric of a selector row ('[<family> ]MS-<measure>[ avg-k|vote-k]'), or None."""
+    """Label metric of a selector row ('[<family> ]MS-<measure>[ avg-topN|vote-topN]'), or None."""
     return next((m for m in SELECTOR_LABELS if SELECTOR_NAMES[m] in name.split()), None)
 
 
@@ -105,7 +105,8 @@ def combination_rows(eval_set, selector_prefix, family='', static=True, weightin
                     continue
             # ties -> larger k (with vote weights k = 2 and k = 3 are often identical)
             best = g.sort_values([m, 'k'], ascending=[False, False]).iloc[0]
-            name = f'{family}{SELECTOR_NAMES[m]} {WEIGHTING_NAMES[wt]}-{best.k}'
+            # top-N mixing: N detectors mixed (column k of evaluate_combination.py), not the k of NDCG@k / aVUSi@k
+            name = f'{family}{SELECTOR_NAMES[m]} {WEIGHTING_NAMES[wt]}-top{best.k}'
             PALETTE[name] = ENSEMBLE_COLORS[wt][m]
             out.append((name, load(best)))
     g = val[val.selector.str.startswith('static_')]
@@ -328,8 +329,8 @@ def main(argv=None):
     pool = (f'{len(DETECTOR_SUBSETS[args.subset])} detectors '
             f'({", ".join(DETECTOR_NAMES[d] for d in DETECTOR_SUBSETS[args.subset])})' if args.subset
             else f'{len(DETECTORS)} detectors')
-    mixing = {'average': 'avg-k: mix of the k detectors with the highest mean probability',
-              'vote': 'vote-k: mix of the k detectors with the highest vote share'}
+    mixing = {'average': 'avg-topN: mix of the N detectors with the highest mean probability',
+              'vote': 'vote-topN: mix of the N detectors with the highest vote share'}
     mixing = '' if args.no_combination else ''.join(f'; MS-<measure> {mixing[w]}' for w in args.weightings)
     series_desc = f'{n} series'
     if args.test_subset:
@@ -339,7 +340,7 @@ def main(argv=None):
     set_desc = {'paper': 'train set (the selectors\' training series, in-sample)', 'test': 'test set'}.get(
         args.set, f'{args.set} set')
     data = data_desc(families[0][1], labels)
-    ks = ''
+    ks = '; @k: cutoff k of NDCG@k and aVUSi@k, unrelated to N'
     title = (f'Synthetic, {set_desc} ({series_desc}), {pool}: selectors {selectors} trained on each measure\n'
              + (f'{data}\n' if data else '') +
              f'(AvgEns and Oracle over the same detectors; MS-<measure>: one detector, {args.decision}{mixing}{ks})')

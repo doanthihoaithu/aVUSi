@@ -262,7 +262,8 @@ def main(argv=None):
     p.add_argument('--set', choices=sorted(SET_MEMBERS), help="paper = train + val (selectors trained without val)")
     p.add_argument('--selectors', nargs='+',
                    default=[f'convnet_w32_sqrtw-lr1e-3_{m}' for m in MEASURES])
-    p.add_argument('--k', nargs='+', type=int, default=DEFAULT_K)
+    p.add_argument('--k', nargs='+', type=int, default=DEFAULT_K,
+                   help='top-N mixing: number N of detectors mixed (not the k of NDCG@k / aVUSi@k)')
     p.add_argument('--weightings', nargs='+', choices=DEFAULT_WEIGHTINGS, default=DEFAULT_WEIGHTINGS)
     p.add_argument('--from-val', action='store_true', help='with --set test: only the best configuration per selector')
     p.add_argument('--self-check', action='store_true')

@@ -22,15 +22,20 @@ python 4_model_selection/train_deep.py --model convnet --window-size 32 --label 
 python 4_model_selection/train_rocket.py --window-size 32 --label AVUSI --class-weights sqrt --weight-decay 1e-2 \
        --tag sqrtw-wd1e-2-k1000                             # ROCKET selector (1,000 kernels, features cached, 1 GB)
 python 4_model_selection/evaluate_selection.py --set val     # chosen detector's measures vs baselines
-python 4_model_selection/evaluate_combination.py --set val   # top-k mixing, measures recomputed (GPU, ~5 s/series)
+python 4_model_selection/evaluate_combination.py --set val   # top-N mixing, measures recomputed (GPU, ~5 s/series)
 python 4_model_selection/evaluate_combination.py --set test --from-val
 python 4_model_selection/plot_selection_boxplots.py --families ConvNet=convnet_w32_sqrtw-lr1e-3 \
        ROCKET=rocket_w32_sqrtw-wd1e-2-k1000                   # boxplots -> figures/model_selection/
 ```
 
+Two different k: the cutoff k of NDCG@k / aVUSi@k (5 or 1; `NDCG`/`AVUSI` vs `NDCG1`/`AVUSI1`, `--k` of
+`plot_selection_boxplots.py`) and the number N of detectors mixed after selection (top-N mixing: the N detectors with
+the highest mean probability, `average`, or vote share, `vote`). `evaluate_combination.py` calls N `--k` / column `k` /
+`_k<N>` in file names (`<selector>__average_k3.csv` = top-3 mixing); figures label it `avg-top3` / `vote-top3`.
+
 Selectors over a subset of 5 detectors (`common.DETECTOR_SUBSETS`: `d5` = AE, EncDec, HBOS, RBF, TranAD; `d5nd` =
 CBLOF, COPOD, DAE, EncDec, OmniAnomaly, without the dominant TranAD/RBF/AE). Each figure is about one detector pool:
-its base detectors, the AvgEns and the Oracle over the same detectors, its selectors and their top-k mixing.
+its base detectors, the AvgEns and the Oracle over the same detectors, its selectors and their top-N mixing.
 
 ```bash
 python 4_model_selection/extract_train_subset.py --detectors auto_encoder encdec_ad hbos random_black_forest tran_ad
@@ -68,8 +73,8 @@ python 4_model_selection/plot_selection_boxplots.py --tag noval-sqrtw-lr1e-3 --w
 weights, without recomputing the other measures.
 
 Selectors over all 10 detectors trained without a val set (`extract_train_subset.py --sets train val`: the train subset
-pools the 195 val series in, `train_deep.py` then trains 30 epochs and keeps the last one, top-k mixing uses a fixed
-k = 3):
+pools the 195 val series in, `train_deep.py` then trains 30 epochs and keeps the last one, top-N mixing uses a fixed
+N = 3):
 
 ```bash
 python 4_model_selection/extract_train_subset.py --all-detectors --eps 0 --sets train val            # all 973 series
