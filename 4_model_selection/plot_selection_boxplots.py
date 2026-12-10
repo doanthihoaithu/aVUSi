@@ -50,16 +50,16 @@ DETECTOR_NAMES = {'hbos': 'HBOS', 'denoising_auto_encoder': 'DAE', 'cblof': 'CBL
                   'copod': 'COPOD', 'encdec_ad': 'EncDec'}
 LABEL_NAMES = {**MEASURE_NAMES, 'ADDC': 'AddC@5', 'HARC': 'HarC@5', 'ADDC1': 'AddC@1', 'HARC1': 'HarC@1'}
 SELECTOR_NAMES = {m: f'MS-{LABEL_NAMES[m]}' for m in SELECTOR_LABELS}  # selector trained on label m
-# as _METRIC_STYLE in the paper script; the others (not in the paper's palette): tab10 brown, olive, cyan, pink and
-# tab20b indigo, dark green
-SELECTOR_COLORS = {'VUS_PR': '#9467bd', 'NDCG': '#1f77b4', 'AVUSI': '#d62728', 'ADDC': '#8c564b', 'HARC': '#bcbd22',
-                   'NDCG1': '#17becf', 'AVUSI1': '#e377c2', 'ADDC1': '#393b79', 'HARC1': '#637939'}
+# as _METRIC_STYLE in the paper script; AddC / HarC (not in the paper's palette): tab10 brown, olive. Colours follow
+# the role, not the cutoff: a k = 1 label takes the colour of its k = 5 counterpart (one figure per k, see --k)
+SAME_ROLE = {'NDCG1': 'NDCG', 'AVUSI1': 'AVUSI', 'ADDC1': 'ADDC', 'HARC1': 'HARC'}
+SELECTOR_COLORS = {'VUS_PR': '#9467bd', 'NDCG': '#1f77b4', 'AVUSI': '#d62728', 'ADDC': '#8c564b', 'HARC': '#bcbd22'}
 ENSEMBLE_COLORS = {  # top-k mixing: light tint for `average` weights, medium tint for `vote` weights
-    'average': {'VUS_PR': '#cdb5e8', 'NDCG': '#9ecae9', 'AVUSI': '#f4a3a3', 'ADDC': '#c49c94', 'HARC': '#dbdb8d',
-                'NDCG1': '#9edae5', 'AVUSI1': '#f7b6d2', 'ADDC1': '#9c9ede', 'HARC1': '#b5cf6b'},
-    'vote': {'VUS_PR': '#ad88d4', 'NDCG': '#5fa2d6', 'AVUSI': '#e8676a', 'ADDC': '#a87b6f', 'HARC': '#cdcd55',
-             'NDCG1': '#5bcfdc', 'AVUSI1': '#ec93c8', 'ADDC1': '#6b6ecf', 'HARC1': '#8ca252'},
+    'average': {'VUS_PR': '#cdb5e8', 'NDCG': '#9ecae9', 'AVUSI': '#f4a3a3', 'ADDC': '#c49c94', 'HARC': '#dbdb8d'},
+    'vote': {'VUS_PR': '#ad88d4', 'NDCG': '#5fa2d6', 'AVUSI': '#e8676a', 'ADDC': '#a87b6f', 'HARC': '#cdcd55'},
 }
+for _colors in (SELECTOR_COLORS, *ENSEMBLE_COLORS.values()):
+    _colors.update({m: _colors[role] for m, role in SAME_ROLE.items()})
 WEIGHTING_NAMES = {'average': 'avg', 'vote': 'vote'}
 STATIC_COLOR = '#2ca02c'
 PALETTE = {**{n: '#CCCCCC' for n in DETECTOR_NAMES.values()}, 'AvgEns': '#FF7133', 'Oracle': 'white',
