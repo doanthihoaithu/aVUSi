@@ -60,7 +60,8 @@ python 4_model_selection/train_deep.py --model convnet --window-size 32 --label 
 python 4_model_selection/evaluate_combination.py --set paper --selectors convnet_w32_noval-sqrtw-lr1e-3_AVUSI1 \
        --k 3 --weightings average   # --set paper = the 973 training series (train + val)
 python 4_model_selection/plot_selection_boxplots.py --tag noval-sqrtw-lr1e-3 --weightings average --no-static \
-       --horizontal --set paper --panels VUS_PR NDCG AVUSI NDCG1 AVUSI1
+       --horizontal --set paper --k 1   # one figure per cutoff: --k 1 (VUS-PR, NDCG@1, aVUSi@1 and their
+                                         # selectors) or --k 5 (NDCG@5, aVUSi@5, plus AddC / HarC); file name _k<k>
 ```
 
 `evaluate_combination.py` adds a measure missing from a stored configuration by recomputing it from the stored
