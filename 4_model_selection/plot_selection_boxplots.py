@@ -174,6 +174,31 @@ def long_table(eval_set, families, decision, with_combination=True, weightings=(
     return out
 
 
+def data_desc(selector_prefix, labels):
+    """Train / test description of a selector family, from its predictions (set per series) and training log."""
+    for m in labels:
+        path = os.path.join(OUTPUT_DIR, 'predictions', f'{selector_prefix}_{m}.csv')
+        if os.path.exists(path):
+            break
+    else:
+        return ''
+    n = pd.read_csv(path, usecols=['series', 'set']).groupby('set').series.nunique()
+    train, val, test, dropped = (int(n.get(k, 0)) for k in ('train', 'val', 'test', 'dropped'))
+    log = path.replace(os.sep + 'predictions' + os.sep, os.sep + 'training' + os.sep)
+    epochs = len(pd.read_csv(log)) if os.path.exists(log) else None
+    paper = train + val + dropped
+    # paper series: the batches of the paper's results; the others are the test set
+    if dropped:
+        out = f'Train: {train} of the {paper} paper series (one class-balanced subset for all selectors)'
+    elif val:
+        out = f'Train: {train} of the {paper} paper series'
+    else:
+        out = f'Train: all {train} paper series (train + val pooled)'
+    out += (f', model of the best epoch on the other {val} (val)' if val else
+            ', no val set, model of the last epoch' + (f' ({epochs})' if epochs else ''))
+    return out + f'. Test: the {test} non-paper series, never used in training.'
+
+
 def plot(table, title, save_stem, panels=BASE_PANELS, horizontal=False):
     """One panel per measure, boxes sorted by median. Default: panels side by side, boxes horizontal (names on the
     y axis). horizontal=True: panels stacked, boxes vertical with names along the x axis (as Fig. 2 of the paper)."""
@@ -307,9 +332,12 @@ def main(argv=None):
         series_desc += (f': subset balanced on the {MEASURE_NAMES[args.test_subset_label]} label ({args.test_subset})'
                         if args.test_subset_label else
                         f': union of the subsets balanced on each label ({args.test_subset})')
-    set_desc = 'train set (the selectors\' training series)' if args.set == 'paper' else f'{args.set} set'
+    set_desc = {'paper': 'train set (the selectors\' training series, in-sample)', 'test': 'test set'}.get(
+        args.set, f'{args.set} set')
+    data = data_desc(families[0][1], labels)
     ks = ''
     title = (f'Synthetic, {set_desc} ({series_desc}), {pool}: selectors {selectors} trained on each measure\n'
+             + (f'{data}\n' if data else '') +
              f'(AvgEns and Oracle over the same detectors; MS-<measure>: one detector, {args.decision}{mixing}{ks})')
     suffix = '' if args.no_combination else '_with_ensembles'
     stem = os.path.join(REPO_DIR, 'figures', 'model_selection',
