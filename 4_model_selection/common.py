@@ -65,7 +65,15 @@ SET_MEMBERS = {'train': ['train'], 'val': ['val'], 'test': ['test'], 'paper': ['
 # parameters of both measures.
 DERIVED_LABELS = {f'{kind}-k{k}-w{DEFAULT_W}-L{VUS_L}': (VUS_PR, ndcg_name(k), mean)
                   for k in (5, 1) for kind, mean in (('ADDC', 'arithmetic'), ('HARC', 'harmonic'))}
-SELECTOR_LABELS = [*LABEL_METRICS, *EXTRA_MEASURES, *DERIVED_LABELS]
+# Labels without DCM smoothing (w = 0): NDCG@k, aVUSi@k and AddC@k / HarC@k built from NDCG@k at w = 0. Selector
+# labels only: the measures of the evaluation tables stay MEASURES_ALL (w = 0 measures of the top-N mixes:
+# evaluate_combination.py --no-smoothing). Values per (series, detector): metrics.csv, from W0_*_METRICS.
+NOSMOOTH_LABELS = list(NOSMOOTH_MEASURES)
+NOSMOOTH_DERIVED_LABELS = {f'{kind}-k{k}-w0-L{VUS_L}': (VUS_PR, ndcg_name(k, 0), mean)
+                           for k in (5, 1) for kind, mean in (('ADDC', 'arithmetic'), ('HARC', 'harmonic'))}
+DERIVED_LABELS = {**DERIVED_LABELS, **NOSMOOTH_DERIVED_LABELS}
+SELECTOR_LABELS = [*LABEL_METRICS, *EXTRA_MEASURES, *[m for m in DERIVED_LABELS if m not in NOSMOOTH_DERIVED_LABELS],
+                   *NOSMOOTH_LABELS, *NOSMOOTH_DERIVED_LABELS]
 def label_of(selector):
     """Label a selector was trained on, from its name '<...>_<label>' (the longest known label suffix), or None."""
     return max((m for m in SELECTOR_LABELS if selector.endswith('_' + m)), key=len, default=None)
@@ -91,6 +99,8 @@ PAPER_METRICS = os.path.join(RECOMPUTED_DIR, 'default', 'results.csv')          
 NON_PAPER_METRICS = os.path.join(RECOMPUTED_DIR, 'default-non-paper', 'results.csv')  # 417 other batches
 EXTRA_PAPER_METRICS = os.path.join(REPO_DIR, 'results', DATASET, 'results.csv')         # k = 1 columns, paper series
 EXTRA_NON_PAPER_METRICS = os.path.join(RECOMPUTED_DIR, 'k1-non-paper', 'results.csv')    # k = 1, other series
+W0_PAPER_METRICS = os.path.join(RECOMPUTED_DIR, 'w0', 'results.csv')                    # w = 0 (k = 5, 1), paper series
+W0_NON_PAPER_METRICS = os.path.join(RECOMPUTED_DIR, 'w0-non-paper', 'results.csv')      # w = 0, other series
 SERIES_DIR = os.path.join(REPO_DIR, '2_anomaly_detector', 'data', 'mts', DATASET, 'semisupervised')
 
 # Tracked outputs (small CSVs) and gitignored outputs (windows).

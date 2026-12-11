@@ -28,7 +28,10 @@ from sklearn.model_selection import train_test_split
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import (DETECTORS, EXTRA_MEASURES, EXTRA_NON_PAPER_METRICS, EXTRA_PAPER_METRICS,  # noqa: E402
-                    LABEL_METRICS, NON_PAPER_METRICS, OUTPUT_DIR, PAPER_METRICS, SELECTOR_LABELS, with_derived_labels)
+                    LABEL_METRICS, NON_PAPER_METRICS, NOSMOOTH_LABELS, OUTPUT_DIR, PAPER_METRICS, SELECTOR_LABELS,
+                    W0_NON_PAPER_METRICS, W0_PAPER_METRICS, with_derived_labels)
+
+EXTRA_SOURCES = (EXTRA_PAPER_METRICS, EXTRA_NON_PAPER_METRICS, W0_PAPER_METRICS, W0_NON_PAPER_METRICS)
 
 STRATIFY_METRIC = 'AVUSI-k5-w10-M50-L64'
 
@@ -43,19 +46,23 @@ def load_metrics(paper_path=PAPER_METRICS, non_paper_path=NON_PAPER_METRICS):
         df.insert(1, 'set', subset)
         frames.append(df)
     metrics = pd.concat(frames, ignore_index=True)
-    extra = []  # the k = 1 measures (common.EXTRA_MEASURES), NaN where a file is missing
-    for path in (EXTRA_PAPER_METRICS, EXTRA_NON_PAPER_METRICS):
+    # the k = 1 measures (common.EXTRA_MEASURES) and the w = 0 labels (common.NOSMOOTH_LABELS): each column from the
+    # first of EXTRA_SOURCES that has a value; NaN where no file has one
+    wanted = [*EXTRA_MEASURES, *NOSMOOTH_LABELS]
+    extra = []
+    for path in EXTRA_SOURCES:
         if not os.path.exists(path):
-            print(f'No {os.path.relpath(path)}: {list(EXTRA_MEASURES)} left empty for those series')
+            print(f'No {os.path.relpath(path)}: its columns are left empty for those series')
             continue
-        df = pd.read_csv(path)[['test_batch_id', 'algorithm', *EXTRA_MEASURES]]
+        df = pd.read_csv(path, usecols=lambda c: c in ('test_batch_id', 'algorithm', *wanted))
         df.insert(0, 'series', df.pop('test_batch_id').str.replace(r'\.out$', '', regex=True))
         extra.append(df)
     if extra:
-        extra = pd.concat(extra, ignore_index=True).drop_duplicates(['series', 'algorithm'])
-        metrics = metrics.merge(extra, on=['series', 'algorithm'], how='left')
+        extra = pd.concat(extra, ignore_index=True).groupby(['series', 'algorithm'], sort=False).first().reset_index()
+        metrics = metrics.merge(extra.reindex(columns=['series', 'algorithm', *wanted]), on=['series', 'algorithm'],
+                                how='left')
     else:
-        metrics = metrics.assign(**{m: np.nan for m in EXTRA_MEASURES})
+        metrics = metrics.assign(**{m: np.nan for m in wanted})
     dup = metrics.duplicated(['series', 'algorithm'])
     if dup.any():
         raise ValueError(f'{dup.sum()} duplicated (series, algorithm) rows, e.g. {metrics[dup].iloc[0].tolist()}')

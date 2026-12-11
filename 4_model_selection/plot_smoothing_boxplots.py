@@ -24,7 +24,7 @@ from scipy.stats import wilcoxon  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import DETECTOR_SUBSETS, DETECTORS, OUTPUT_DIR, REPO_DIR, avusi_name, ndcg_name  # noqa: E402
-from plot_selection_boxplots import (K_LABELS, MEASURE_NAMES, PALETTE, PARAMS_NOTE, SELECTOR_COLORS, SELECTOR_NAMES,  # noqa: E402
+from plot_selection_boxplots import (K_LABELS, KW_LABELS, MEASURE_NAMES, PALETTE, PARAMS_NOTE, SELECTOR_COLORS, SELECTOR_NAMES,  # noqa: E402
                                      data_desc)
 
 COMB_DIR = os.path.join(OUTPUT_DIR, 'combination')
@@ -64,7 +64,9 @@ def main(argv=None):
     frames = [load(os.path.join(d, f'avgens_{pool}__average_k{len(detectors)}.csv'),
                    'AvgEns' if not args.subset else f'AvgEns-{len(detectors)}', measures)]
     labels = []
-    for m in K_LABELS[args.k]:
+    # each selector trained on a w = 10 label, followed by the one trained on the same label at w = 0 (if trained)
+    w0_of = {m: m0 for m, m0 in zip(K_LABELS[args.k], KW_LABELS[(args.k, 0)]) if m0 != m}
+    for m in [x for m in K_LABELS[args.k] for x in (m, w0_of.get(m)) if x]:
         f = load(os.path.join(d, f'{prefix}_{m}__average_k{args.n_mix}.csv'),
                  f'{SELECTOR_NAMES[m]} avg-top{args.n_mix}', measures)
         if f is not None:
@@ -116,7 +118,8 @@ def main(argv=None):
                      + (data_desc(prefix, labels) + '\n' if labels else '')
                      + f'Right of each row: mean of (w = 0) - (w = 10) per series, black if Wilcoxon p < 0.05; '
                        f'diamond: mean. k = cutoff of NDCG@k / aVUSi@k; avg-top{args.n_mix}: mix of the '
-                       f'{args.n_mix} detectors with the highest mean probability\nMS-<label>: selector trained on that label; {PARAMS_NOTE}',
+                       f'{args.n_mix} detectors with the highest mean probability\nMS-<label>: selector trained on that label, '
+                       f'MS-<label> (w=0): on the label without DCM smoothing; {PARAMS_NOTE}',
                      fontsize=9.5, y=1.0, va='bottom')
     fig.tight_layout()
     stem = os.path.join(REPO_DIR, 'figures', 'model_selection',

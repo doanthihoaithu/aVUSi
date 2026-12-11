@@ -20,9 +20,10 @@ import pandas as pd
 from sklearn.metrics import balanced_accuracy_score
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import DETECTORS, MEASURES_ALL, OUTPUT_DIR, SELECTOR_LABELS  # noqa: E402
+from common import DETECTORS, MEASURES_ALL, NOSMOOTH_MEASURES, OUTPUT_DIR, SELECTOR_LABELS  # noqa: E402
 
-MEASURES = MEASURES_ALL  # incl. the k = 1 measures (NaN where not computed)
+# incl. the k = 1 and the w = 0 measures (NaN where not computed)
+MEASURES = [*MEASURES_ALL, *NOSMOOTH_MEASURES]
 
 
 def decisions(preds):

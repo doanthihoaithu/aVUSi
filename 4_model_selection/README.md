@@ -67,7 +67,7 @@ python 3_metric_calculator/recompute_metrics.py --dataset settings_six --grid k1
 python 4_model_selection/build_labels.py
 python 4_model_selection/train_deep.py --model convnet --window-size 32 --label AVUSI-k1-w10-M50-L64 --class-weights sqrt --lr 1e-3 \
        --tag noval-sqrtw-lr1e-3 --train-subset d10_all_eps0_train-val
-python 4_model_selection/evaluate_combination.py --set paper --selectors convnet_w32_noval-sqrtw-lr1e-3_AVUSI1 \
+python 4_model_selection/evaluate_combination.py --set paper --selectors convnet_w32_noval-sqrtw-lr1e-3_AVUSI-k1-w10-M50-L64 \
        --k 3 --weightings average   # --set paper = the 973 training series (train + val)
 python 4_model_selection/plot_selection_boxplots.py --tag noval-sqrtw-lr1e-3 --weightings average --no-static \
        --horizontal --set paper --k 1   # one figure per cutoff: --k 1 (VUS-PR, NDCG@1, aVUSi@1 and their
@@ -87,7 +87,7 @@ python 4_model_selection/extract_train_subset.py --all-detectors --eps 0 --sets 
     # dominant classes capped at 60 series per label, union over the labels: one series set for every selector
 python 4_model_selection/train_deep.py --model convnet --window-size 32 --label HARC-k5-w10-L64 --class-weights sqrt --lr 1e-3 \
        --tag noval-sqrtw-lr1e-3 --train-subset d10_all_eps0_train-val
-python 4_model_selection/evaluate_combination.py --set test --selectors convnet_w32_noval-sqrtw-lr1e-3_HARC \
+python 4_model_selection/evaluate_combination.py --set test --selectors convnet_w32_noval-sqrtw-lr1e-3_HARC-k5-w10-L64 \
        --k 3 --weightings average
 python 4_model_selection/extract_test_subset.py --subset d10
 python 4_model_selection/plot_selection_boxplots.py --tag noval-sqrtw-lr1e-3 --weightings average --no-static \
@@ -109,13 +109,34 @@ python 4_model_selection/plot_smoothing_boxplots.py --tag noval-sqrtw-lr1e-3 --k
 python 4_model_selection/plot_smoothing_boxplots.py --tag d5-noval-sqrtw-lr1e-3 --subset d5 --k 1
 ```
 
+Selectors trained on the labels without DCM smoothing (`common.NOSMOOTH_LABELS` and `NOSMOOTH_DERIVED_LABELS`:
+`NDCG-k<k>-w0`, `AVUSI-k<k>-w0-M50-L64`, `ADDC-k<k>-w0-L64`, `HARC-k<k>-w0-L64`, k = 5 and 1; shown as `MS-<label> (w=0)`).
+The per-detector w = 0 values come from a CPU recompute (`--grid w0`, about 2 h for the 417 non-paper series and
+6 h for the 973 paper series), which `build_labels.py` merges into `metrics.csv` and `split.csv`:
+
+```bash
+python 3_metric_calculator/recompute_metrics.py --dataset settings_six --grid w0 --series non-paper --n-jobs 14   # -> recomputed/w0-non-paper
+python 3_metric_calculator/recompute_metrics.py --dataset settings_six --grid w0 --series paper --n-jobs 14       # -> recomputed/w0
+python 4_model_selection/build_labels.py
+python 4_model_selection/extract_train_subset.py --all-detectors --eps 0 --sets train val
+python 4_model_selection/train_deep.py --model convnet --window-size 32 --label NDCG-k5-w0 --class-weights sqrt --lr 1e-3 \
+       --tag noval-sqrtw-lr1e-3 --train-subset d10_all_eps0_train-val
+python 4_model_selection/evaluate_selection.py --set test
+python 4_model_selection/evaluate_combination.py --set test --weightings average --k 3 --no-smoothing 5 \
+       --selectors convnet_w32_noval-sqrtw-lr1e-3_{NDCG-k5-w0,AVUSI-k5-w0-M50-L64,ADDC-k5-w0-L64,HARC-k5-w0-L64}
+python 4_model_selection/plot_selection_boxplots.py --tag noval-sqrtw-lr1e-3 --weightings average --no-static \
+       --horizontal --k 5 --w 0   # measures and selectors at w = 0; file name _k5w0
+python 4_model_selection/plot_selection_pareto.py --tag noval-sqrtw-lr1e-3 --w 0   # NDCG@k at w = 0 on the y axis,
+                                                                                  # w = 0 selectors as triangles; _w0
+```
+
 Figure names: `boxplots_<set>_<pool>_<selectors>_<decision>[_with_ensembles][_<panels>][_bal-<subset>[-<label>]]`
 `[_horizontal]`, with `<pool>` = `d10` (all detectors), `d5` or `d5nd`.
 
 | Output | Tracked | Content |
 |---|---|---|
-| `results/settings_six/model_selection/split.csv` | yes | per series: `set` (train 778 / val 195 / test 417), `label_<name>` for the 9 label names of `common.SELECTOR_LABELS` (detector name), `_id` (class index in `common.DETECTORS`), `n_tied_*` |
-| `results/settings_six/model_selection/metrics.csv` | yes | per (series, algorithm), 11 algorithms incl. AvgEns: `VUS_PR-L64`, `NDCG-k5-w10`, `AVUSI-k5-w10-M50-L64`, `NDCG-k1-w10`, `AVUSI-k1-w10-M50-L64` — the lookup table for evaluating selections |
+| `results/settings_six/model_selection/split.csv` | yes | per series: `set` (train 778 / val 195 / test 417), `label_<name>` for the 17 label names of `common.SELECTOR_LABELS` (detector name), `_id` (class index in `common.DETECTORS`), `n_tied_*` |
+| `results/settings_six/model_selection/metrics.csv` | yes | per (series, algorithm), 11 algorithms incl. AvgEns: `VUS_PR-L64`, `NDCG-k5-w10`, `AVUSI-k5-w10-M50-L64`, `NDCG-k1-w10`, `AVUSI-k1-w10-M50-L64` and the same four at w = 0 (`NDCG-k5-w0`, …) — the lookup table for evaluating selections |
 | `results/settings_six/model_selection/baselines_{per_series,summary}.csv` | yes | val/test values of single detectors, best-on-train, AvgEns, random (expectation) and the per-measure oracles |
 | `results/settings_six/model_selection/train_subsets/<name>/` | yes | labels among a detector subset per label metric (near-ties dropped, optionally undersampled), class counts |
 | `results/settings_six/model_selection/test_subsets/<subset>_ratio<r>_seed<s>.csv` | yes | per label metric, the test series of a class-balanced subset (each class ≤ r × the smallest, random) |

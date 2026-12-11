@@ -27,10 +27,9 @@ import pandas as pd  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import DETECTOR_SUBSETS, DETECTORS, OUTPUT_DIR, REPO_DIR, SET_MEMBERS, VUS_PR, ndcg_name  # noqa: E402
-from plot_selection_boxplots import (DETECTOR_NAMES, PARAMS_NOTE, K_LABELS, MEASURE_NAMES, PALETTE, SELECTOR_COLORS,  # noqa: E402
+from plot_selection_boxplots import (DETECTOR_NAMES, PARAMS_NOTE, K_LABELS, KW_LABELS, MEASURE_NAMES, PALETTE, SELECTOR_COLORS,  # noqa: E402
                                      data_desc, long_table, measure_of)
 
-NDCG_OF = {k: ndcg_name(k) for k in (5, 1)}
 N_BOOT = 2000
 
 
@@ -84,8 +83,9 @@ def panel(ax, means, nd, title, ci, margin=0.08):
         ye = [[r[nd] - ci[nd].lo[name]], [ci[nd].hi[name] - r[nd]]]
         ax.errorbar(r[VUS_PR], r[nd], xerr=xe, yerr=ye, fmt='none', ecolor=color, elinewidth=1.1 if m else 0.8,
                     capsize=2.5 if m else 1.5, alpha=0.8, zorder=2)
-        if m is not None:
-            ax.scatter(r[VUS_PR], r[nd], s=150, color=color, zorder=3, label=f'{name} (d = {dist[name]:.3f})', **edge)
+        if m is not None:  # selectors trained on a w = 0 label: triangles
+            ax.scatter(r[VUS_PR], r[nd], s=150, color=color, zorder=3, label=f'{name} (d = {dist[name]:.3f})',
+                       marker='^' if '(w=0)' in name else 'o', **edge)
         else:
             ax.scatter(r[VUS_PR], r[nd], s=55, color=color, marker='s' if name == 'AvgEns' else 'D', zorder=2,
                        **edge)
@@ -124,6 +124,9 @@ def main(argv=None):
     p.add_argument('--subset', choices=sorted(DETECTOR_SUBSETS))
     p.add_argument('--ks', nargs='+', type=int, choices=sorted(K_LABELS), default=[5, 1],
                    help='cutoffs k of NDCG@k, one row each (only those with trained selectors are drawn)')
+    p.add_argument('--w', type=int, choices=[10, 0], default=10,
+                   help='smoothing window of NDCG@k on the y axis; --w 0 draws the selectors trained on the w = 10 '
+                        'and on the w = 0 labels (triangles); adds _w0 to the file name')
     p.add_argument('--test-subset', metavar='NAME', help='class-balanced test subset (union over labels)')
     p.add_argument('--no-detectors', action='store_true', help='leave out the base detectors')
     p.add_argument('--no-title', action='store_true')
@@ -134,7 +137,8 @@ def main(argv=None):
                if args.test_subset else None)
     rows = []
     for k in args.ks:
-        labels = [m for m in K_LABELS[k]
+        candidates = K_LABELS[k] if args.w == 10 else [*K_LABELS[k], *KW_LABELS[(k, 0)][1:]]
+        labels = [m for m in candidates
                   if os.path.exists(os.path.join(OUTPUT_DIR, 'predictions', f'{prefix}_{m}.csv'))]
         if len(labels) < 2:
             print(f'k = {k}: fewer than two selectors trained, skipped')
@@ -150,7 +154,7 @@ def main(argv=None):
     detectors = DETECTOR_SUBSETS[args.subset] if args.subset else DETECTORS
     fig, axes = plt.subplots(len(rows), 2, figsize=(13, 5.6 * len(rows)), squeeze=False)
     for (k, labels, table), ax_row in zip(rows, axes):
-        nd = NDCG_OF[k]
+        nd = ndcg_name(k, args.w)
         means = table.groupby('algorithm')[[VUS_PR, nd]].mean()
         base = means.loc[[n for n in means.index if n == 'AvgEns' or
                           (not args.no_detectors and n in {DETECTOR_NAMES[d] for d in detectors})]]
@@ -167,18 +171,21 @@ def main(argv=None):
     set_desc = {'paper': "train set (the selectors' training series, in-sample)", 'test': 'test set'}.get(
         args.set, f'{args.set} set')
     if not args.no_title:
-        fig.suptitle(f'Synthetic, {set_desc} ({n} series), {pool}: selectors {prefix}, mean VUS-PR vs mean NDCG@k\n'
+        fig.suptitle(f'Synthetic, {set_desc} ({n} series), {pool}: selectors {prefix}, mean VUS-PR vs mean NDCG@k'
+                     f'{" without DCM smoothing (w = 0)" if args.w == 0 else ""}\n'
                      f'{data_desc(prefix, rows[0][1])}\nBlack edge and dashed line: Pareto front (no other point is '
                      f'better on both measures); grey diamonds: base detectors near the selectors; orange square: AvgEns\n'
                      f'Bars: 95% bootstrap CI of the mean ({N_BOOT} resamples of the series); star: utopia (best mean of '
                      f'each measure in the panel); dotted: relative distance d to it (legend, closest in bold)\n'
-                     f'MS-<label>: selector trained on that label; {PARAMS_NOTE}',
+                     f'MS-<label>: selector trained on that label'
+                     f'{" (triangles, (w=0): on the label without DCM smoothing); circles, " if args.w == 0 else "; "}'
+                     f'{PARAMS_NOTE}',
                      fontsize=10, y=1.0, va='bottom')
     fig.tight_layout()
     pool_tag = args.subset or f'd{len(DETECTORS)}'
     stem = os.path.join(REPO_DIR, 'figures', 'model_selection',
                         f'pareto_{args.set}_{pool_tag}_{prefix}_{args.decision}'
-                        + (f'_bal-{args.test_subset}' if args.test_subset else ''))
+                        + (f'_bal-{args.test_subset}' if args.test_subset else '') + ('_w0' if args.w == 0 else ''))
     for ext in ('pdf', 'png'):
         fig.savefig(f'{stem}.{ext}', dpi=300, bbox_inches='tight')
     print(f'Saved {os.path.relpath(stem, REPO_DIR)}.pdf and .png')

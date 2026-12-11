@@ -173,7 +173,8 @@ def compute_one(task):
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--dataset', required=True, help='settings_six, smd or asd (a key of datasets in the config)')
-    p.add_argument('--grid', choices=['default', 'reference', 'ndcg1', 'k1'], default='default')
+    p.add_argument('--grid', choices=['default', 'reference', 'ndcg1', 'k1', 'w0'], default='default',
+                   help='w0: NDCG@k and aVUSi@k for k = 5 and 1 without DCM smoothing (w = 0; M of the config)')
     p.add_argument('--series', choices=['paper', 'all', 'non-paper'], default='paper',
                    help='paper: the series in results/<ds>/results.csv; all: every series with labels; '
                         'non-paper: every series with labels that is not in results/<ds>/results.csv '
@@ -211,7 +212,10 @@ def main(argv=None):
     metric_cfg = {'vus_slope': cfg.vus_slope, 'vus_n_thresholds': cfg.vus_n_thresholds}
 
     reference = pd.read_csv(reference_path(args.dataset))
-    if args.grid in ('ndcg1', 'k1'):
+    if args.grid == 'w0':
+        ndcg_grid = [(5, 0), (1, 0)]
+        avusi_grid = [(k, 0, cfg.default_selected_n_interpretability_sensitivity_levels) for k in (5, 1)]
+    elif args.grid in ('ndcg1', 'k1'):
         w = cfg.default_selected_smoothing_window
         ndcg_grid = [(1, w)]
         avusi_grid = [(1, w, cfg.default_selected_n_interpretability_sensitivity_levels)] if args.grid == 'k1' else []
