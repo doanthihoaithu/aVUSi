@@ -12,7 +12,8 @@ relative distance to it, d = sqrt(((U_x - x) / U_x)^2 + ((U_y - y) / U_y)^2), gi
     python 4_model_selection/plot_selection_pareto.py --tag noval-sqrtw-lr1e-3 --set paper        # train series
     python 4_model_selection/plot_selection_pareto.py --tag d5-noval-sqrtw-lr1e-3 --subset d5 --ks 1
 
-Output: figures/model_selection/pareto_<set>_<pool>_<model>_w<w>_<tag>_<decision>[_bal-<subset>].{pdf,png}
+Output: figures/model_selection/pareto_<set>_<pool>_<model>_w<window>_<tag>_<decision>[_bal-<subset>]_w<w>.{pdf,png}
+        (w: DCM smoothing window of NDCG@k on the y axis, always written)
 """
 import argparse
 import os
@@ -26,7 +27,7 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import DETECTOR_SUBSETS, DETECTORS, OUTPUT_DIR, REPO_DIR, SET_MEMBERS, VUS_PR, ndcg_name  # noqa: E402
+from common import DETECTOR_SUBSETS, DETECTORS, OUTPUT_DIR, REPO_DIR, SET_MEMBERS, VUS_PR, ndcg_name, parse_name  # noqa: E402
 from plot_selection_boxplots import (DETECTOR_NAMES, PARAMS_NOTE, K_LABELS, KW_LABELS, MEASURE_NAMES, PALETTE, SELECTOR_COLORS,  # noqa: E402
                                      data_desc, long_table, measure_of)
 
@@ -85,7 +86,7 @@ def panel(ax, means, nd, title, ci, margin=0.08):
                     capsize=2.5 if m else 1.5, alpha=0.8, zorder=2)
         if m is not None:  # selectors trained on a w = 0 label: triangles
             ax.scatter(r[VUS_PR], r[nd], s=150, color=color, zorder=3, label=f'{name} (d = {dist[name]:.3f})',
-                       marker='^' if '(w=0)' in name else 'o', **edge)
+                       marker='^' if parse_name(m)[1].get('w') == 0 else 'o', **edge)
         else:
             ax.scatter(r[VUS_PR], r[nd], s=55, color=color, marker='s' if name == 'AvgEns' else 'D', zorder=2,
                        **edge)
@@ -126,7 +127,7 @@ def main(argv=None):
                    help='cutoffs k of NDCG@k, one row each (only those with trained selectors are drawn)')
     p.add_argument('--w', type=int, choices=[10, 0], default=10,
                    help='smoothing window of NDCG@k on the y axis; --w 0 draws the selectors trained on the w = 10 '
-                        'and on the w = 0 labels (triangles); adds _w0 to the file name')
+                        'and on the w = 0 labels (triangles); the file name ends with _w<w>')
     p.add_argument('--test-subset', metavar='NAME', help='class-balanced test subset (union over labels)')
     p.add_argument('--no-detectors', action='store_true', help='leave out the base detectors')
     p.add_argument('--no-title', action='store_true')
@@ -178,14 +179,14 @@ def main(argv=None):
                      f'Bars: 95% bootstrap CI of the mean ({N_BOOT} resamples of the series); star: utopia (best mean of '
                      f'each measure in the panel); dotted: relative distance d to it (legend, closest in bold)\n'
                      f'MS-<label>: selector trained on that label'
-                     f'{" (triangles, (w=0): on the label without DCM smoothing); circles, " if args.w == 0 else "; "}'
+                     f'{" (triangles: on the label without DCM smoothing, w=0); " if args.w == 0 else "; "}'
                      f'{PARAMS_NOTE}',
                      fontsize=10, y=1.0, va='bottom')
     fig.tight_layout()
     pool_tag = args.subset or f'd{len(DETECTORS)}'
     stem = os.path.join(REPO_DIR, 'figures', 'model_selection',
                         f'pareto_{args.set}_{pool_tag}_{prefix}_{args.decision}'
-                        + (f'_bal-{args.test_subset}' if args.test_subset else '') + ('_w0' if args.w == 0 else ''))
+                        + (f'_bal-{args.test_subset}' if args.test_subset else '') + f'_w{args.w}')
     for ext in ('pdf', 'png'):
         fig.savefig(f'{stem}.{ext}', dpi=300, bbox_inches='tight')
     print(f'Saved {os.path.relpath(stem, REPO_DIR)}.pdf and .png')

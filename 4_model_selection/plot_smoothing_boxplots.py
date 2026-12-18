@@ -8,7 +8,8 @@ not use the DCM and is unchanged. Inputs: the combination files with the w = 0 c
     python 4_model_selection/plot_smoothing_boxplots.py --tag noval-sqrtw-lr1e-3 --k 1
     python 4_model_selection/plot_smoothing_boxplots.py --tag d5-noval-sqrtw-lr1e-3 --subset d5 --k 1
 
-Output: figures/model_selection/boxplots_smoothing_<set>_<pool>_<model>_w<w>_<tag>_k<k>.{pdf,png}
+Output: figures/model_selection/boxplots_smoothing_<set>_<pool>_<model>_w<window>_<tag>_k<k>w10-w0.{pdf,png}
+        (w10-w0: the two DCM smoothing windows compared)
 """
 import argparse
 import os
@@ -23,7 +24,7 @@ from matplotlib.patches import Patch  # noqa: E402
 from scipy.stats import wilcoxon  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import DETECTOR_SUBSETS, DETECTORS, OUTPUT_DIR, REPO_DIR, avusi_name, ndcg_name  # noqa: E402
+from common import DEFAULT_W, DETECTOR_SUBSETS, DETECTORS, OUTPUT_DIR, REPO_DIR, avusi_name, ndcg_name  # noqa: E402
 from plot_selection_boxplots import (K_LABELS, KW_LABELS, MEASURE_NAMES, PALETTE, PARAMS_NOTE, SELECTOR_COLORS, SELECTOR_NAMES,  # noqa: E402
                                      data_desc)
 
@@ -119,11 +120,11 @@ def main(argv=None):
                      + f'Right of each row: mean of (w = 0) - (w = 10) per series, black if Wilcoxon p < 0.05; '
                        f'diamond: mean. k = cutoff of NDCG@k / aVUSi@k; avg-top{args.n_mix}: mix of the '
                        f'{args.n_mix} detectors with the highest mean probability\nMS-<label>: selector trained on that label, '
-                       f'MS-<label> (w=0): on the label without DCM smoothing; {PARAMS_NOTE}',
+                       f'{PARAMS_NOTE}',
                      fontsize=9.5, y=1.0, va='bottom')
     fig.tight_layout()
     stem = os.path.join(REPO_DIR, 'figures', 'model_selection',
-                        f'boxplots_smoothing_{args.set}_{pool}_{prefix}_k{args.k}')
+                        f'boxplots_smoothing_{args.set}_{pool}_{prefix}_k{args.k}w{DEFAULT_W}-w0')
     for ext in ('pdf', 'png'):
         fig.savefig(f'{stem}.{ext}', dpi=300, bbox_inches='tight')
     print(f'Saved {os.path.relpath(stem, REPO_DIR)}.pdf and .png')

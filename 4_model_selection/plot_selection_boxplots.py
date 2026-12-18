@@ -20,9 +20,12 @@ by median, white dots = means.
                                                              # (--test-subset-label AVUSI-k5-w10-M50-L64: only the aVUSi-balanced one)
     python 4_model_selection/plot_selection_boxplots.py --tag noval-sqrtw-lr1e-3 --k 1   # one figure per k: panels
         # VUS-PR, NDCG@1, aVUSi@1 and the selectors trained on those labels and on AddC@1, HarC@1 (--k 5: k = 5)
+    python 4_model_selection/plot_selection_boxplots.py --tag noval-sqrtw-lr1e-3 --k 5 --base-panels --horizontal
+        # the same selectors, only the VUS-PR and NDCG@k panels; adds _base to the file name
 
 Inputs: results/settings_six/model_selection/{metrics,split}.csv and predictions/<model>_w<w>[_<tag>]_<label>.csv
-Output: figures/model_selection/boxplots_<set>_<pool>_<prefix or families>_<decision>[_with_ensembles][_horizontal].{pdf,png}
+Output: figures/model_selection/boxplots_<set>_<pool>_<prefix or families>_<decision>[_with_ensembles]_k<k>w<w>[_base]
+        [_<panels>][_bal-<subset>][_horizontal].{pdf,png}; k, w: of the labels and panels (k5w10 without --k)
         with <pool> the detector pool of the figure: d10 (all detectors) or the --subset name (d5); --name overrides it.
 """
 import argparse
@@ -35,13 +38,15 @@ import matplotlib
 
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt  # noqa: E402
+
+plt.rcParams['mathtext.default'] = 'regular'  # subscripts of the selector names take the label's font (bold, colour)
 import pandas as pd  # noqa: E402
 import seaborn as sns  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import (DERIVED_LABELS, DETECTOR_SUBSETS, DETECTORS, LABEL_METRICS, MEASURES_ALL,  # noqa: E402
                     NOSMOOTH_MEASURES, OUTPUT_DIR, REPO_DIR, SELECTOR_LABELS, SET_MEMBERS, VUS_PR, avusi_name,
-                    display_name, ndcg_name, parse_name, short_name, VUS_L, DEFAULT_W, DEFAULT_M)
+                    display_name, ndcg_name, parse_name, short_name, VUS_L, DEFAULT_K, DEFAULT_W, DEFAULT_M)
 from evaluate_selection import evaluate  # noqa: E402
 
 MEASURES = [*MEASURES_ALL, *NOSMOOTH_MEASURES]  # every measure in the tables; NaN where not computed (k = 1, w = 0)
@@ -52,10 +57,16 @@ DETECTOR_NAMES = {'hbos': 'HBOS', 'denoising_auto_encoder': 'DAE', 'cblof': 'CBL
                   'auto_encoder': 'AE', 'tran_ad': 'TranAD', 'omni_anomaly': 'OmniAno.', 'mtad_gat': 'MTAD-GAT',
                   'copod': 'COPOD', 'encdec_ad': 'EncDec'}
 LABEL_NAMES = {m: display_name(m) for m in SELECTOR_LABELS}
-# selector trained on label m: short tick label ('MS-aVUSi@5'), the parameters are given once in PARAMS_NOTE
-# selectors trained on a label without smoothing: 'MS-aVUSi@5 (w=0)'
-SELECTOR_NAMES = {m: f'MS-{short_name(m)}' + (' (w=0)' if parse_name(m)[1].get('w') == 0 else '') for m in SELECTOR_LABELS}
-PARAMS_NOTE = (f'parameters: VUS-PR L={VUS_L}; NDCG@k w={DEFAULT_W}; aVUSi@k w={DEFAULT_W}, M={DEFAULT_M}, L={VUS_L}; '
+# selector trained on label m: 'MS-aVUSi@5' with the label's DCM smoothing window w as a subscript (mathtext, short in
+# tick labels and legends): 'MS-aVUSi@5' + '$_{10}$', w = 0: '$_{0}$'; VUS-PR (no w): 'MS-VUS-PR'. M and L, the same
+# for every label, only in PARAMS_NOTE
+def param_subscript(m):
+    w = parse_name(m)[1].get('w')
+    return '' if w is None else f'$_{{{w}}}$'
+
+
+SELECTOR_NAMES = {m: f'MS-{short_name(m)}' + param_subscript(m) for m in SELECTOR_LABELS}
+PARAMS_NOTE = (f'subscript of MS-<label>: DCM smoothing window w of the label (0: none); parameters: VUS-PR L={VUS_L}; NDCG@k w={DEFAULT_W}; aVUSi@k w={DEFAULT_W}, M={DEFAULT_M}, L={VUS_L}; '
                f'AddC@k, HarC@k: arithmetic, harmonic mean of VUS-PR and NDCG@k')
 # as _METRIC_STYLE in the paper script; AddC / HarC (not in the paper's palette): tab10 brown, olive. Colours follow
 # the role (VUS-PR, NDCG, aVUSi, AddC, HarC), not the parameters: one figure per k, see --k
@@ -224,8 +235,9 @@ def plot(table, title, save_stem, panels=BASE_PANELS, horizontal=False):
     """One panel per measure, boxes sorted by median. Default: panels side by side, boxes horizontal (names on the
     y axis). horizontal=True: panels stacked, boxes vertical with names along the x axis (as Fig. 2 of the paper)."""
     n_rows = table.algorithm.nunique()
-    if horizontal:
-        size = [0.42 * n_rows + 1.5, 3.6 * len(panels)]
+    if horizontal:  # room below each panel for its rotated names (60 deg), the longest without its mathtext markup
+        longest = max(len(re.sub(r'\$_\{(.*?)\}\$', lambda g: g[1].replace(r'\,', ''), a)) for a in table.algorithm.unique())
+        size = [0.42 * n_rows + 1.5, (2.6 + 0.11 * longest) * len(panels)]
     else:
         size = [6.3 * len(panels), 0.48 * n_rows + 1]
     if title:  # wrap to the figure width, so a long title does not widen the saved (tight) figure
@@ -293,10 +305,13 @@ def main(argv=None):
                    help='measures to draw, one panel each (names of common.py, e.g. NDCG-k1-w10)')
     p.add_argument('--k', type=int, choices=sorted(K_PANELS),
                    help='one figure per NDCG/aVUSi cutoff: panels VUS-PR, NDCG@k, aVUSi@k and only the selectors '
-                        'trained on those labels and on AddC@k, HarC@k; adds _k<k> to the file name')
+                        'trained on those labels and on AddC@k, HarC@k; the file name has _k<k>w<w> (k5w10 without --k)')
     p.add_argument('--w', type=int, choices=[DEFAULT_W, 0],
                    help='with --k: DCM smoothing window of the NDCG / aVUSi panels and labels (default 10); --w 0: the '
-                        'measures without smoothing and the selectors trained on them; adds w0 to the file name')
+                        'measures without smoothing and the selectors trained on them; _k<k>w0 in the file name')
+    p.add_argument('--base-panels', action='store_true',
+                   help='with --k: only the panels of the two base measures, VUS-PR and NDCG@k (no aVUSi@k panel); '
+                        'adds _base to the file name')
     p.add_argument('--no-static', action='store_true', help='leave out the static top-k mix')
     p.add_argument('--subset', choices=sorted(DETECTOR_SUBSETS),
                    help='selectors trained on this detector subset (e.g. d5): show only its detectors, with AvgEns '
@@ -325,6 +340,10 @@ def main(argv=None):
     if args.k:
         w = DEFAULT_W if args.w is None else args.w
         args.panels, labels = KW_PANELS[(args.k, w)], KW_LABELS[(args.k, w)]
+        if args.base_panels:
+            args.panels = [m for m in args.panels if parse_name(m)[0] in ('VUS_PR', 'NDCG')]
+    elif args.base_panels:
+        p.error('--base-panels needs --k')
     if args.families:
         families = [tuple(f.split('=', 1)) for f in args.families]
         families = [(name + ' ', prefix) for name, prefix in families]
@@ -368,8 +387,10 @@ def main(argv=None):
     suffix = '' if args.no_combination else '_with_ensembles'
     stem = os.path.join(REPO_DIR, 'figures', 'model_selection',
                         args.name or f'boxplots_{args.set}_{pool_tag}_{prefix}_{args.decision}{suffix}')
+    if not args.name:  # k and w of the labels / panels, always written (without --k: k = 5, w = 10)
+        stem += f'_k{args.k or DEFAULT_K}w{DEFAULT_W if args.w is None else args.w}'
     if not args.name and args.k:
-        stem += f'_k{args.k}' + ('' if args.w in (None, DEFAULT_W) else f'w{args.w}')
+        stem += '_base' if args.base_panels else ''
     elif not args.name and set(args.panels) != set(BASE_PANELS):  # other panels: do not overwrite the full figure
         stem += '_' + '-'.join(m for m in MEASURES if m in args.panels)
     if not args.name and args.test_subset:

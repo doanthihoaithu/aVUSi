@@ -71,7 +71,8 @@ python 4_model_selection/evaluate_combination.py --set paper --selectors convnet
        --k 3 --weightings average   # --set paper = the 973 training series (train + val)
 python 4_model_selection/plot_selection_boxplots.py --tag noval-sqrtw-lr1e-3 --weightings average --no-static \
        --horizontal --set paper --k 1   # one figure per cutoff: --k 1 (VUS-PR, NDCG@1, aVUSi@1 and their
-                                         # selectors, AddC@1, HarC@1) or --k 5 (the same at k = 5); file name _k<k>
+                                         # selectors, AddC@1, HarC@1) or --k 5 (the same at k = 5); file name _k<k>w10
+                                         # (add --base-panels for the VUS-PR and NDCG@k panels only: _k<k>w10_base)
 ```
 
 `evaluate_combination.py` adds a measure missing from a stored configuration by recomputing it from the stored
@@ -96,7 +97,7 @@ python 4_model_selection/plot_selection_boxplots.py --tag noval-sqrtw-lr1e-3 --w
 
 Pareto view on the two base measures (mean VUS-PR vs mean NDCG@k per selector, one panel per k and decision; Pareto
 front, 95% bootstrap CIs, utopia point and relative distance to it): `python 4_model_selection/plot_selection_pareto.py --tag noval-sqrtw-lr1e-3 [--set paper]`
-(`--tag d5-noval-sqrtw-lr1e-3 --subset d5 --ks 1` for the 5-detector pool) -> `pareto_<set>_<pool>_<selectors>_<decision>`.
+(`--tag d5-noval-sqrtw-lr1e-3 --subset d5 --ks 1` for the 5-detector pool) -> `pareto_<set>_<pool>_<selectors>_<decision>_w<w>`.
 
 Smoothing check: NDCG@k and aVUSi@k without DCM smoothing (w = 0: `NDCG-k5-w0`, `AVUSI-k5-w0-M50-L64`, k = 1 likewise)
 of the AvgEns and the avg-top3 mixing of the selectors, next to the default w = 10 (paired boxes, Wilcoxon):
@@ -105,12 +106,13 @@ of the AvgEns and the avg-top3 mixing of the selectors, next to the default w = 
 python 4_model_selection/evaluate_combination.py --set test --weightings average --k 3 --no-smoothing 5 \
        --selectors convnet_w32_noval-sqrtw-lr1e-3_{VUS_PR-L64,NDCG-k5-w10,AVUSI-k5-w10-M50-L64,ADDC-k5-w10-L64,HARC-k5-w10-L64}
 python 4_model_selection/evaluate_combination.py --set test --selectors avgens_d10 --weightings average --k 10 --no-smoothing
-python 4_model_selection/plot_smoothing_boxplots.py --tag noval-sqrtw-lr1e-3 --k 5   # -> boxplots_smoothing_<set>_<pool>_<selectors>_k<k>
+python 4_model_selection/plot_smoothing_boxplots.py --tag noval-sqrtw-lr1e-3 --k 5   # -> boxplots_smoothing_<set>_<pool>_<selectors>_k<k>w10-w0
 python 4_model_selection/plot_smoothing_boxplots.py --tag d5-noval-sqrtw-lr1e-3 --subset d5 --k 1
 ```
 
 Selectors trained on the labels without DCM smoothing (`common.NOSMOOTH_LABELS` and `NOSMOOTH_DERIVED_LABELS`:
-`NDCG-k<k>-w0`, `AVUSI-k<k>-w0-M50-L64`, `ADDC-k<k>-w0-L64`, `HARC-k<k>-w0-L64`, k = 5 and 1; shown as `MS-<label> (w=0)`).
+`NDCG-k<k>-w0`, `AVUSI-k<k>-w0-M50-L64`, `ADDC-k<k>-w0-L64`, `HARC-k<k>-w0-L64`, k = 5 and 1). In the figures a selector's name has the w of its label as a subscript: MS-aVUSi@5 with subscript 10
+(default smoothing) or 0 (none); M and L, the same for every label, are given in the figure title.
 The per-detector w = 0 values come from a CPU recompute (`--grid w0`, about 2 h for the 417 non-paper series and
 6 h for the 973 paper series), which `build_labels.py` merges into `metrics.csv` and `split.csv`:
 
@@ -130,8 +132,14 @@ python 4_model_selection/plot_selection_pareto.py --tag noval-sqrtw-lr1e-3 --w 0
                                                                                   # w = 0 selectors as triangles; _w0
 ```
 
-Figure names: `boxplots_<set>_<pool>_<selectors>_<decision>[_with_ensembles][_<panels>][_bal-<subset>[-<label>]]`
-`[_horizontal]`, with `<pool>` = `d10` (all detectors), `d5` or `d5nd`.
+Base detectors of a pool and the Oracle over it, one panel per measure (VUS-PR, NDCG@k, aVUSi@k, AddC@k, HarC@k), no
+selectors: `python 4_model_selection/plot_detector_boxplots.py [--set paper] [--k 1] [--w 0] [--exclude ...]` (default
+pool: without TranAD, RBF, MTAD-GAT) -> `boxplots_detectors_<set>_<pool>_k<k>w<w>`.
+
+Figure names: `boxplots_<set>_<pool>_<selectors>_<decision>[_with_ensembles]_k<k>w<w>[_base][_<panels>]`
+`[_bal-<subset>[-<label>]][_horizontal]`, with `<pool>` = `d10` (all detectors), `d5` or `d5nd`; k and w (the cutoff and
+the DCM smoothing window of the labels and panels) are always written, `k5w10` for figures made without `--k`. The
+manuscript figure (`--manuscript`) keeps its fixed name `boxplots_test_convnet_selection_manuscript[_horizontal]`.
 
 | Output | Tracked | Content |
 |---|---|---|
