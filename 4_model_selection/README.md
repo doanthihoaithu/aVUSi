@@ -136,6 +136,21 @@ Base detectors of a pool and the Oracle over it, one panel per measure (VUS-PR, 
 selectors: `python 4_model_selection/plot_detector_boxplots.py [--set paper] [--k 1] [--w 0] [--exclude ...]` (default
 pool: without TranAD, RBF, MTAD-GAT) -> `boxplots_detectors_<set>_<pool>_k<k>w<w>`.
 
+Sensitivity of the labels to k and w (grid k = 1..5, w = 0, 2, 4, 6, 8, 10; NDCG@k from
+`3_metric_calculator/recompute_metrics.py --grid ndcg-kw --no-vus-pr [--series non-paper]`):
+
+```bash
+python 4_model_selection/build_ndcg_kw.py [--exclude ...]          # metrics_ndcg_kw.csv (VUS-PR, NDCG@k, AddC@k,
+                                                                   # HarC@k per (k, w)) + label_distribution_<pool>_ndcg_kw.csv
+python 4_model_selection/plot_ndcg_vs_k.py [--set test] [--exclude ...]          # mean NDCG@k vs k, per w and combined
+python 4_model_selection/plot_label_change_vs_w.py [--set test] [--exclude ...]  # % series whose NDCG@k label changes with w
+python 4_model_selection/plot_label_pies.py [--set test] [--exclude ...]         # label pies per measure and (k, w)
+```
+
+`--exclude` without detectors uses all 10 (pool `d10`); the default pool is `d7` (without TranAD, RBF, MTAD-GAT).
+aVUSi@k for the grid: `recompute_metrics.py --grid avusi-kw --no-vus-pr --gpu --skip-columns-of <results.csv ...>`
+(only the combinations missing from those files); `plot_label_pies.py` leaves a (k, w) empty until it is complete.
+
 Figure names: `boxplots_<set>_<pool>_<selectors>_<decision>[_with_ensembles]_k<k>w<w>[_base][_<panels>]`
 `[_bal-<subset>[-<label>]][_horizontal]`, with `<pool>` = `d10` (all detectors), `d5` or `d5nd`; k and w (the cutoff and
 the DCM smoothing window of the labels and panels) are always written, `k5w10` for figures made without `--k`. The
