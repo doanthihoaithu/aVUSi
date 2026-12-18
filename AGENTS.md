@@ -74,6 +74,16 @@ Notation used throughout code and docs: `X` (T, d) series, `L` (T,) labels, `DL`
 labels, `S` (T,) anomaly scores, `DCM` (T, d) dimension contribution matrix (rows softmax/L1-normalized).
 Hyperparameters: `k` (NDCG cutoff), `w` (smoothing window), `M` (number of sensitivity levels).
 
+Measure taxonomy (use these terms in code, figures, captions and answers):
+- **Base measures for accuracy:** VUS-PR, AUC-PR.
+- **Base measure for interpretability:** NDCG@k (IndepNDCG).
+- **Combined measures (accuracy and interpretability):** aVUSi, AddC (arithmetic mean of VUS-PR and NDCG@k),
+  HarC (harmonic mean of VUS-PR and NDCG@k).
+
+"The base measures" means one accuracy and one interpretability measure (e.g. VUS-PR and NDCG@k), never aVUSi.
+Stored names carry every parameter (`3_metric_calculator/metrics/names.py`): `VUS_PR-L64`, `NDCG-k5-w10`,
+`AVUSI-k5-w10-M50-L64`, `ADDC-k5-w10-L64`, `HARC-k5-w10-L64`.
+
 ## Setup and running
 
 - Python 3.11; `pip install -r requirements.txt` (PyTorch 2.1, TensorFlow 2.15, numpy < 2).
