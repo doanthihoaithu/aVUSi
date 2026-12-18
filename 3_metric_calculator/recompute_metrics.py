@@ -174,10 +174,15 @@ def compute_one(task):
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--dataset', required=True, help='settings_six, smd or asd (a key of datasets in the config)')
-    p.add_argument('--grid', choices=['default', 'reference', 'ndcg1', 'k1', 'k2', 'w0', 'k2w0', 'ndcg-kw'], default='default',
+    p.add_argument('--grid', choices=['default', 'reference', 'ndcg1', 'k1', 'k2', 'w0', 'k2w0', 'ndcg-kw', 'avusi-kw'],
+                   default='default',
                    help='w0: NDCG@k and aVUSi@k for k = 5 and 1 without DCM smoothing (w = 0; M of the config); '
                         'k2w0: the same for k = 2; k1 / k2: NDCG@k and aVUSi@k for k = 1 / 2 at the w and M of the config; '
-                        'ndcg-kw: NDCG@k only (no aVUSi) for k = 1..5 and w = 0, 2, 4, 6, 8, 10')
+                        'ndcg-kw: NDCG@k only (no aVUSi) for k = 1..5 and w = 0, 2, 4, 6, 8, 10; '
+                        'avusi-kw: aVUSi@k only (no NDCG) for the same (k, w) grid at the M of the config')
+    p.add_argument('--skip-columns-of', nargs='+', default=[], metavar='CSV',
+                   help='leave out of the grid every NDCG / aVUSi combination that already has a column in one of '
+                        'these results.csv files (each must hold it for every row of the run)')
     p.add_argument('--no-vus-pr', action='store_true',
                    help='leave VUS-PR out of the rows (it does not depend on k, w and is already stored elsewhere)')
     p.add_argument('--series', choices=['paper', 'all', 'non-paper'], default='paper',
@@ -224,6 +229,10 @@ def main(argv=None):
     elif args.grid == 'ndcg-kw':
         ndcg_grid = [(k, w) for k in range(1, 6) for w in range(0, 11, 2)]
         avusi_grid = []
+    elif args.grid == 'avusi-kw':
+        ndcg_grid = []
+        avusi_grid = [(k, w, cfg.default_selected_n_interpretability_sensitivity_levels)
+                      for k in range(1, 6) for w in range(0, 11, 2)]
     elif args.grid in ('ndcg1', 'k1', 'k2'):
         w, k = cfg.default_selected_smoothing_window, 2 if args.grid == 'k2' else 1
         ndcg_grid = [(k, w)]
@@ -231,6 +240,10 @@ def main(argv=None):
     else:
         ndcg_grid, avusi_grid = (default_grid(cfg) if args.grid == 'default'
                                  else grid_from_columns(reference.columns))
+    for path in args.skip_columns_of:  # combinations already computed elsewhere
+        have_ndcg, have_avusi = grid_from_columns(pd.read_csv(path, nrows=0).columns)
+        ndcg_grid = [c for c in ndcg_grid if c not in have_ndcg]
+        avusi_grid = [c for c in avusi_grid if c not in have_avusi]
     algorithms = args.algorithms or sorted(reference['algorithm'].unique())
     paper_series = sorted(s[:-len('.out')] for s in reference['test_batch_id'].unique())
     if args.series == 'paper':
