@@ -78,19 +78,23 @@ def label_of(selector):
     """Label a selector was trained on, from its name '<...>_<label>' (the longest known label suffix), or None."""
     return max((m for m in SELECTOR_LABELS if selector.endswith('_' + m)), key=len, default=None)
 
-def with_derived_labels(df):
-    """df with one column per measure -> the same with the DERIVED_LABELS columns added (those whose two measures
-    are columns of df)."""
+def combine_measures(a, b, mean):
+    """AddC (mean 'arithmetic') or HarC (mean 'harmonic') of an accuracy and an interpretability measure (Series);
+    HarC = 0 when both are 0, NaN where either is NaN."""
+    if mean == 'arithmetic':
+        return (a + b) / 2
+    total = a + b
+    return (2 * a * b / total.where(total != 0)).fillna(0.0).where(a.notna() & b.notna())
+
+
+def with_derived_labels(df, derived=None):
+    """df with one column per measure -> the same with the derived columns added (name -> (accuracy measure,
+    interpretability measure, 'arithmetic' | 'harmonic'); default DERIVED_LABELS), those whose two measures are
+    columns of df."""
     df = df.copy()
-    for name, (acc, interp, mean) in DERIVED_LABELS.items():
-        if acc not in df or interp not in df:
-            continue
-        a, b = df[acc], df[interp]
-        if mean == 'arithmetic':
-            df[name] = (a + b) / 2
-        else:
-            total = a + b
-            df[name] = (2 * a * b / total.where(total != 0)).fillna(0.0).where(a.notna() & b.notna())
+    for name, (acc, interp, mean) in (DERIVED_LABELS if derived is None else derived).items():
+        if acc in df and interp in df:
+            df[name] = combine_measures(df[acc], df[interp], mean)
     return df
 
 
