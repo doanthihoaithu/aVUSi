@@ -48,14 +48,13 @@ from common import (DERIVED_LABELS, DETECTOR_SUBSETS, DETECTORS, LABEL_METRICS, 
                     NOSMOOTH_MEASURES, OUTPUT_DIR, REPO_DIR, SELECTOR_LABELS, SET_MEMBERS, VUS_PR, avusi_name,
                     display_name, ndcg_name, parse_name, short_name, VUS_L, DEFAULT_K, DEFAULT_W, DEFAULT_M)
 from evaluate_selection import evaluate  # noqa: E402
+from metrics.plot_style import DETECTOR_LABELS  # noqa: E402
 
 MEASURES = [*MEASURES_ALL, *NOSMOOTH_MEASURES]  # every measure in the tables; NaN where not computed (k = 1, w = 0)
 BASE_PANELS = list(LABEL_METRICS)  # default panels (the paper's measures at k = 5)
 # display names carry the measure's parameters (common.display_name): 'aVUSi@5 (w=10, M=50, L=64)'
 MEASURE_NAMES = {m: display_name(m) for m in [*MEASURES_ALL, *NOSMOOTH_MEASURES]}
-DETECTOR_NAMES = {'hbos': 'HBOS', 'denoising_auto_encoder': 'DAE', 'cblof': 'CBLOF', 'random_black_forest': 'RBF',
-                  'auto_encoder': 'AE', 'tran_ad': 'TranAD', 'omni_anomaly': 'OmniAno.', 'mtad_gat': 'MTAD-GAT',
-                  'copod': 'COPOD', 'encdec_ad': 'EncDec'}
+DETECTOR_NAMES = {d: DETECTOR_LABELS[d] for d in DETECTORS}  # display names of the shared style (metrics/plot_style.py)
 LABEL_NAMES = {m: display_name(m) for m in SELECTOR_LABELS}
 # selector trained on label m: 'MS-aVUSi@5' with the label's DCM smoothing window w as a subscript (mathtext, short in
 # tick labels and legends): 'MS-aVUSi@5' + '$_{10}$', w = 0: '$_{0}$'; VUS-PR (no w): 'MS-VUS-PR'. M and L, the same

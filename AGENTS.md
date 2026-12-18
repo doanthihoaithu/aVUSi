@@ -84,6 +84,25 @@ Measure taxonomy (use these terms in code, figures, captions and answers):
 Stored names carry every parameter (`3_metric_calculator/metrics/names.py`): `VUS_PR-L64`, `NDCG-k5-w10`,
 `AVUSI-k5-w10-M50-L64`, `ADDC-k5-w10-L64`, `HARC-k5-w10-L64`.
 
+Detector colours (`3_metric_calculator/metrics/plot_style.py`, the single source; `tests/test_plot_style.py` checks
+that this table matches it). Every figure that draws a line or marker per detector uses these colours, and the markers
+of `DETECTOR_MARKERS` unless the marker encodes something else (e.g. w); import them, never redefine them. Box plots
+keep the paper's role colours (grey detectors, orange `#FF7133` AvgEns box, white Oracle).
+
+| Algorithm | Label | Colour | Marker |
+|---|---|---|---|
+| `hbos` | HBOS | `#1f77b4` | `o` |
+| `denoising_auto_encoder` | DAE | `#2ca02c` | `s` |
+| `cblof` | CBLOF | `#d62728` | `^` |
+| `random_black_forest` | RBF | `#17becf` | `D` |
+| `auto_encoder` | AE | `#9467bd` | `p` |
+| `tran_ad` | TranAD | `#8c564b` | `h` |
+| `omni_anomaly` | OmniAno. | `#e377c2` | `v` |
+| `mtad_gat` | MTAD-GAT | `#7f7f7f` | `<` |
+| `copod` | COPOD | `#bcbd22` | `>` |
+| `encdec_ad` | EncDec | `#b33c00` | `*` |
+| `avg_ens` | AvgEns | `#ff7f0e` | `X` |
+
 ## Setup and running
 
 - Python 3.11; `pip install -r requirements.txt` (PyTorch 2.1, TensorFlow 2.15, numpy < 2).

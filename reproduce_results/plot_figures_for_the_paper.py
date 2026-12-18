@@ -34,6 +34,7 @@ config = OmegaConf.load(_config_path)
 sys.path.insert(0, os.path.join(REPO_DIR, '3_metric_calculator'))
 from metrics.names import (TIME_SUFFIX, avusi_name, m_level_column, ndcg_name, parse_name,  # noqa: E402
                            vus_pr_name, vusi_column)
+from metrics.plot_style import DETECTOR_COLORS, DETECTOR_MARKERS, DETECTOR_ORDER  # noqa: E402
 
 
 def vus_l(cfg):
@@ -155,11 +156,11 @@ my_label_color = {
     'avg_ens': color_map_dict['avg_ens'],
 }
 
-random_markers = ["o", "s", "^", "D", "p", "h", "v", "<", ">", "*", "X"]
-random_colors = [
-    "#1f77b4", "#2ca02c", "#d62728", "#17becf", "#9467bd",
-    "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#b33c00", "#ff7f0e",
-]
+# Per-detector colour and marker, indexed by the position in based_detector_map (AvgEns last): the shared palette of
+# metrics/plot_style.py (listed in AGENTS.md), so every figure gives a detector the same colour.
+assert list(based_detector_map) + ['avg_ens'] == DETECTOR_ORDER, 'based_detector_map out of step with plot_style'
+random_markers = [DETECTOR_MARKERS[d] for d in DETECTOR_ORDER]
+random_colors = [DETECTOR_COLORS[d] for d in DETECTOR_ORDER]
 FONT_SIZE = 14
 
 
