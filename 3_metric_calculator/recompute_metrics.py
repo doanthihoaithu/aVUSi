@@ -110,13 +110,13 @@ def all_series(data_folder):
 _STATE = {}
 
 
-def _init_worker(metric_cfg, ndcg_grid, avusi_grid, use_gpu):
+def _init_worker(metric_cfg, ndcg_grid, avusi_grid, use_gpu, vus_pr=True):
     if not use_gpu:
         os.environ['CUDA_VISIBLE_DEVICES'] = ''
     sys.path.insert(0, CURRENT_DIR)
     import torch
     torch.set_num_threads(1)
-    _STATE.update(cfg=metric_cfg, ndcg_grid=ndcg_grid, avusi_grid=avusi_grid)
+    _STATE.update(cfg=metric_cfg, ndcg_grid=ndcg_grid, avusi_grid=avusi_grid, vus_pr=vus_pr)
 
 
 def _metric_kwargs(cfg, k, w, m=None):
@@ -149,9 +149,10 @@ def compute_one(task):
 
     row = {'test_batch_id': series + '.out', 'algorithm': algorithm}
     t0 = time.time()
-    res = FFVUS(slope=cfg['vus_slope']).score(L, S)
-    col = vus_pr_name(cfg['vus_slope'])
-    row[col], row[col + TIME_SUFFIX] = res['value'], res['computation_time']
+    if _STATE.get('vus_pr', True):
+        res = FFVUS(slope=cfg['vus_slope']).score(L, S)
+        col = vus_pr_name(cfg['vus_slope'])
+        row[col], row[col + TIME_SUFFIX] = res['value'], res['computation_time']
     for k, w in _STATE['ndcg_grid']:
         res = IndependentNDCG(**_metric_kwargs(cfg, k, w)).score_for_different_k(S, DL, DCM)[(k, w)]
         col = ndcg_name(k, w)
@@ -173,8 +174,12 @@ def compute_one(task):
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--dataset', required=True, help='settings_six, smd or asd (a key of datasets in the config)')
-    p.add_argument('--grid', choices=['default', 'reference', 'ndcg1', 'k1', 'w0'], default='default',
-                   help='w0: NDCG@k and aVUSi@k for k = 5 and 1 without DCM smoothing (w = 0; M of the config)')
+    p.add_argument('--grid', choices=['default', 'reference', 'ndcg1', 'k1', 'k2', 'w0', 'k2w0', 'ndcg-kw'], default='default',
+                   help='w0: NDCG@k and aVUSi@k for k = 5 and 1 without DCM smoothing (w = 0; M of the config); '
+                        'k2w0: the same for k = 2; k1 / k2: NDCG@k and aVUSi@k for k = 1 / 2 at the w and M of the config; '
+                        'ndcg-kw: NDCG@k only (no aVUSi) for k = 1..5 and w = 0, 2, 4, 6, 8, 10')
+    p.add_argument('--no-vus-pr', action='store_true',
+                   help='leave VUS-PR out of the rows (it does not depend on k, w and is already stored elsewhere)')
     p.add_argument('--series', choices=['paper', 'all', 'non-paper'], default='paper',
                    help='paper: the series in results/<ds>/results.csv; all: every series with labels; '
                         'non-paper: every series with labels that is not in results/<ds>/results.csv '
@@ -212,13 +217,17 @@ def main(argv=None):
     metric_cfg = {'vus_slope': cfg.vus_slope, 'vus_n_thresholds': cfg.vus_n_thresholds}
 
     reference = pd.read_csv(reference_path(args.dataset))
-    if args.grid == 'w0':
-        ndcg_grid = [(5, 0), (1, 0)]
-        avusi_grid = [(k, 0, cfg.default_selected_n_interpretability_sensitivity_levels) for k in (5, 1)]
-    elif args.grid in ('ndcg1', 'k1'):
-        w = cfg.default_selected_smoothing_window
-        ndcg_grid = [(1, w)]
-        avusi_grid = [(1, w, cfg.default_selected_n_interpretability_sensitivity_levels)] if args.grid == 'k1' else []
+    if args.grid in ('w0', 'k2w0'):
+        ks = (5, 1) if args.grid == 'w0' else (2,)
+        ndcg_grid = [(k, 0) for k in ks]
+        avusi_grid = [(k, 0, cfg.default_selected_n_interpretability_sensitivity_levels) for k in ks]
+    elif args.grid == 'ndcg-kw':
+        ndcg_grid = [(k, w) for k in range(1, 6) for w in range(0, 11, 2)]
+        avusi_grid = []
+    elif args.grid in ('ndcg1', 'k1', 'k2'):
+        w, k = cfg.default_selected_smoothing_window, 2 if args.grid == 'k2' else 1
+        ndcg_grid = [(k, w)]
+        avusi_grid = [(k, w, cfg.default_selected_n_interpretability_sensitivity_levels)] if args.grid != 'ndcg1' else []
     else:
         ndcg_grid, avusi_grid = (default_grid(cfg) if args.grid == 'default'
                                  else grid_from_columns(reference.columns))
@@ -261,7 +270,7 @@ def main(argv=None):
     failed = []
     if tasks:
         with Pool(args.n_jobs, initializer=_init_worker,
-                  initargs=(metric_cfg, ndcg_grid, avusi_grid, args.gpu)) as pool:
+                  initargs=(metric_cfg, ndcg_grid, avusi_grid, args.gpu, not args.no_vus_pr)) as pool:
             for i, (task, status) in enumerate(pool.imap_unordered(compute_one, tasks), 1):
                 if not status.startswith('ok'):
                     failed.append((task[0], task[1], status))
