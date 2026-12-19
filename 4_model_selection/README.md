@@ -99,6 +99,35 @@ Pareto view on the two base measures (mean VUS-PR vs mean NDCG@k per selector, o
 front, 95% bootstrap CIs, utopia point and relative distance to it): `python 4_model_selection/plot_selection_pareto.py --tag noval-sqrtw-lr1e-3 [--set paper]`
 (`--tag d5-noval-sqrtw-lr1e-3 --subset d5 --ks 1` for the 5-detector pool) -> `pareto_<set>_<pool>_<selectors>_<decision>_w<w>`.
 
+Pool `d7` (without TranAD, RBF, MTAD-GAT): selectors on the k = 1, w = 0 labels, trained on all 973 paper series,
+then their avg-top3 mix and the AvgEns-7 on the test set, and explained precision at the top 1% of the timestamps
+(EP@1% = precision x NDCG@k of the true positives; paired Wilcoxon of the aVUSi selector against AddC / HarC):
+
+```bash
+python 4_model_selection/extract_train_subset.py --detectors cblof auto_encoder copod denoising_auto_encoder encdec_ad \
+       hbos omni_anomaly --eps 0 --sets train val
+python 4_model_selection/train_deep.py --model convnet --window-size 32 --label AVUSI-k1-w0-M50-L64 --class-weights sqrt \
+       --lr 1e-3 --tag d7-noval-sqrtw-lr1e-3 --train-subset d7_CBLOF-AE-COPOD-DAE-EncDec-HBOS-Omni_eps0_train-val
+       # likewise VUS_PR-L64, NDCG-k1-w0, ADDC-k1-w0-L64, HARC-k1-w0-L64
+python 4_model_selection/evaluate_selection.py --set test
+python 4_model_selection/evaluate_combination.py --set test --k 3 --weightings average --no-smoothing 1 \
+       --selectors convnet_w32_d7-noval-sqrtw-lr1e-3_{VUS_PR-L64,NDCG-k1-w0,AVUSI-k1-w0-M50-L64,ADDC-k1-w0-L64,HARC-k1-w0-L64}
+python 4_model_selection/evaluate_combination.py --set test --selectors avgens_d7 --k 7 --weightings average --no-smoothing 1
+python 4_model_selection/plot_selection_boxplots.py --tag d7-noval-sqrtw-lr1e-3 --subset d7 --weightings average \
+       --no-static --horizontal --k 1 --w 0 [--base-panels]
+python 4_model_selection/evaluate_explained_precision.py [--decision vote] [--q 0.01 0.05]
+       # -> results/settings_six/model_selection/explained_precision/<set>_<pool>_<prefix>_<decision>_top3{,_summary,_tests}.csv
+```
+
+Agreement between the selector labels (per series, the pool's detectors ranked by VUS-PR, NDCG@k, aVUSi@k, AddC@k,
+HarC@k; mean Kendall's tau_b of two rankings, and the share of series with the same best detector; k = 1, w = 0 and
+k = 5, w = 10, other pairs with `--kw 1,0 1,10`): `python 4_model_selection/plot_kendall_tau.py [--set paper] [--subset d5 | --all-detectors]` (default:
+test set, pool d7) -> `kendall_tau_<set>_<pool>_k1w0_k5w10.{pdf,png,csv}`. `--avgens` also ranks the AvgEns of the
+pool (as Fig. 7 of the paper; `..._with_avgens`, and `mean_rank_<set>_<pool>_with_avgens_k<k>w<w>.csv`). `--selectors convnet_w32_d7-noval-sqrtw-lr1e-3
+[--decision vote] [--top-n 3]` also ranks the selectors (one detector and avg-topN mix, from `selection_per_series.csv`
+and `combination/<set>/`) and the AvgEns of the pool (file name `..._with_<prefix>_<decision>_top<N>`), and writes the
+mean rank of every algorithm per measure to `mean_rank_<set>_<pool>_with_..._k<k>w<w>.csv`.
+
 Smoothing check: NDCG@k and aVUSi@k without DCM smoothing (w = 0: `NDCG-k5-w0`, `AVUSI-k5-w0-M50-L64`, k = 1 likewise)
 of the AvgEns and the avg-top3 mixing of the selectors, next to the default w = 10 (paired boxes, Wilcoxon):
 
@@ -128,6 +157,9 @@ python 4_model_selection/evaluate_combination.py --set test --weightings average
        --selectors convnet_w32_noval-sqrtw-lr1e-3_{NDCG-k5-w0,AVUSI-k5-w0-M50-L64,ADDC-k5-w0-L64,HARC-k5-w0-L64}
 python 4_model_selection/plot_selection_boxplots.py --tag noval-sqrtw-lr1e-3 --weightings average --no-static \
        --horizontal --k 5 --w 0   # measures and selectors at w = 0; file name _k5w0
+python 4_model_selection/plot_selection_boxplots.py --tag d7-noval-sqrtw-lr1e-3 --subset d7 --weightings average \
+       --no-static --horizontal --k 1 --w 10 --label-w 0   # selectors trained on the w = 0 labels, panels at
+                                                          # w = 10; file name _k1w10_labels-w0
 python 4_model_selection/plot_selection_pareto.py --tag noval-sqrtw-lr1e-3 --w 0   # NDCG@k at w = 0 on the y axis,
                                                                                   # w = 0 selectors as triangles; _w0
 ```
