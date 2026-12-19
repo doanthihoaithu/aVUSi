@@ -22,15 +22,20 @@ by median, white dots = means.
         # VUS-PR, NDCG@1, aVUSi@1 and the selectors trained on those labels and on AddC@1, HarC@1 (--k 5: k = 5)
     python 4_model_selection/plot_selection_boxplots.py --tag noval-sqrtw-lr1e-3 --k 5 --base-panels --horizontal
         # the same selectors, only the VUS-PR and NDCG@k panels; adds _base to the file name
+    python 4_model_selection/plot_selection_boxplots.py --tag d7-noval-sqrtw-lr1e-3 --subset d7 --weightings average \
+        --no-static --horizontal --k 1 --w 0 --base-panels --for-manuscript
+        # figure of Sect. 6 of the manuscript: no title, saved in figures/model_selection/manuscript/ and copied to
+        # <manuscript project>/figures/model_selection/ (AVUSI_MANUSCRIPT_DIR, default aVUSi_overleaf; "" to skip)
 
 Inputs: results/settings_six/model_selection/{metrics,split}.csv and predictions/<model>_w<w>[_<tag>]_<label>.csv
-Output: figures/model_selection/boxplots_<set>_<pool>_<prefix or families>_<decision>[_with_ensembles]_k<k>w<w>[_base]
+Output: figures/model_selection/[manuscript/]boxplots_<set>_<pool>_<prefix or families>_<decision>[_with_ensembles]_k<k>w<w>[_base]
         [_<panels>][_bal-<subset>][_horizontal].{pdf,png}; k, w: of the labels and panels (k5w10 without --k)
         with <pool> the detector pool of the figure: d10 (all detectors) or the --subset name (d5); --name overrides it.
 """
 import argparse
 import os
 import re
+import shutil
 import sys
 import textwrap
 
@@ -230,6 +235,20 @@ def data_desc(selector_prefix, labels):
     return out + f'. Test: the {test} non-paper series, never used in training.'
 
 
+MANUSCRIPT_DIR = os.environ.get('AVUSI_MANUSCRIPT_DIR', os.path.join(REPO_DIR, 'aVUSi_overleaf'))
+MANUSCRIPT_FIG_DIR = 'figures/model_selection'  # where the manuscript includes the model selection figures from
+
+
+def copy_to_manuscript(save_stem):
+    """Copy the saved pdf into the manuscript project (skipped if it does not exist); returns the destination."""
+    if not MANUSCRIPT_DIR or not os.path.isdir(MANUSCRIPT_DIR):
+        return None
+    dest = os.path.join(MANUSCRIPT_DIR, MANUSCRIPT_FIG_DIR, os.path.basename(save_stem) + '.pdf')
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    shutil.copyfile(save_stem + '.pdf', dest)
+    return dest
+
+
 def plot(table, title, save_stem, panels=BASE_PANELS, horizontal=False):
     """One panel per measure, boxes sorted by median. Default: panels side by side, boxes horizontal (names on the
     y axis). horizontal=True: panels stacked, boxes vertical with names along the x axis (as Fig. 2 of the paper)."""
@@ -326,6 +345,9 @@ def main(argv=None):
                    help='with --test-subset: only the subset balanced on this label metric instead of the union; '
                         'adds -<LABEL> to the file name')
     p.add_argument('--no-title', action='store_true')
+    p.add_argument('--for-manuscript', action='store_true',
+                   help='no title; save in figures/model_selection/manuscript/ and copy the pdf to the manuscript '
+                        f'project ({MANUSCRIPT_FIG_DIR}/ of AVUSI_MANUSCRIPT_DIR, default aVUSi_overleaf)')
     p.add_argument('--horizontal', action='store_true',
                    help='panels stacked, vertical boxes with names along the x axis; adds _horizontal to the file name')
     p.add_argument('--name', help='output file stem under figures/model_selection/ (default: built from the options)')
@@ -336,6 +358,8 @@ def main(argv=None):
     if args.manuscript:
         args.weightings, args.panels, args.no_static, args.no_title = ['average'], ['VUS_PR-L64', 'NDCG-k5-w10'], True, True
         args.name = args.name or f'boxplots_{args.set}_{args.model}_selection_manuscript'
+    if args.for_manuscript:
+        args.no_title = True
 
     labels = K_LABELS[5]  # without --k: the selectors at k = 5 (k = 1 ones only with --k 1, never in the same figure)
     if args.w is not None and not args.k:
@@ -390,7 +414,7 @@ def main(argv=None):
              + (f'{data}\n' if data else '') +
              f'(AvgEns and Oracle over the same detectors; MS-<measure>: one detector, {args.decision}{mixing}{ks})')
     suffix = '' if args.no_combination else '_with_ensembles'
-    stem = os.path.join(REPO_DIR, 'figures', 'model_selection',
+    stem = os.path.join(REPO_DIR, 'figures', 'model_selection', *(['manuscript'] if args.for_manuscript else []),
                         args.name or f'boxplots_{args.set}_{pool_tag}_{prefix}_{args.decision}{suffix}')
     if not args.name:  # k and w of the labels / panels, always written (without --k: k = 5, w = 10)
         stem += f'_k{args.k or DEFAULT_K}w{DEFAULT_W if args.w is None else args.w}'
@@ -407,6 +431,9 @@ def main(argv=None):
     means = table.groupby('algorithm')[args.panels].mean().sort_values(args.panels[-1], ascending=False)
     print(means.rename(columns=MEASURE_NAMES).round(3).to_string())
     print(f'Saved {os.path.relpath(stem, REPO_DIR)}.pdf and .png')
+    if args.for_manuscript:
+        dest = copy_to_manuscript(stem)
+        print(f'Copied to {os.path.relpath(dest, REPO_DIR)}' if dest else f'{MANUSCRIPT_DIR}: not found, not copied')
 
 
 if __name__ == '__main__':

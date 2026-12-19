@@ -115,6 +115,8 @@ python 4_model_selection/evaluate_combination.py --set test --k 3 --weightings a
 python 4_model_selection/evaluate_combination.py --set test --selectors avgens_d7 --k 7 --weightings average --no-smoothing 1
 python 4_model_selection/plot_selection_boxplots.py --tag d7-noval-sqrtw-lr1e-3 --subset d7 --weightings average \
        --no-static --horizontal --k 1 --w 0 [--base-panels]
+       # with --base-panels --for-manuscript: Fig. of Sect. 6 of the manuscript, without title, in
+       # figures/model_selection/manuscript/ and copied to aVUSi_overleaf/figures/model_selection/
 python 4_model_selection/evaluate_explained_precision.py [--decision vote] [--q 0.01 0.05]
        # -> results/settings_six/model_selection/explained_precision/<set>_<pool>_<prefix>_<decision>_top3{,_summary,_tests}.csv
 ```
