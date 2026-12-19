@@ -9,13 +9,13 @@ results.csv (paper series) and the recompute runs (k2w0, k2, avusi-kw and their 
 
     python 4_model_selection/plot_label_pies.py                       # paper series, pool without TranAD, RBF, MTAD-GAT
     python 4_model_selection/plot_label_pies.py --set test --exclude  # test series, all 10 detectors
-    python 4_model_selection/plot_label_pies.py --manuscript          # appendix figure of the manuscript: rows = all
-        # 10 detectors and the pool without --exclude, columns = VUS-PR, NDCG@k, aVUSi@k, AddC@k, HarC@k at one (k, w)
-        # (--k 1 --w 0 by default), no title; saved in figures/model_selection/manuscript/ and copied to the
-        # manuscript project (as plot_selection_boxplots.py --for-manuscript)
+    python 4_model_selection/plot_label_pies.py --manuscript          # appendix figure of the manuscript: the pool
+        # (without --exclude), rows = train (paper) and test series, columns = VUS-PR, NDCG@k, aVUSi@k, AddC@k, HarC@k
+        # at one (k, w) (--k 1 --w 0 by default), no title; saved in figures/model_selection/manuscript/ and copied to
+        # the manuscript project (as plot_selection_boxplots.py --for-manuscript)
 
 Output: figures/model_selection/label_pies_<set>_<pool>_k1-5w0-10.{pdf,png}
-        --manuscript: figures/model_selection/manuscript/label_pies_<set>_d10-<pool>_k<k>w<w>.{pdf,png}
+        --manuscript: figures/model_selection/manuscript/label_pies_<pool>_train-test_k<k>w<w>.{pdf,png}
 """
 import argparse
 import os
@@ -90,36 +90,38 @@ def draw_pie(ax, shares, pool, min_pct=15, fontsize=6.5):
 
 
 def plot_manuscript(table, args, pool, pool_name):
-    """Rows: all detectors and the pool; columns: the five label measures at one (k, w); no title."""
+    """Rows: the selectors' training series (paper) and the test series; columns: the five label measures at one
+    (k, w), for the pool; no title."""
     from plot_selection_boxplots import copy_to_manuscript  # noqa: E402  (heavy imports only here)
     k, w = args.k, args.w
-    columns = [(VUS_PR, f'VUS-PR'), (column('NDCG', k, w), f'NDCG@{k}'), (column('AVUSI', k, w), f'aVUSi@{k}'),
+    columns = [(VUS_PR, 'VUS-PR'), (column('NDCG', k, w), f'NDCG@{k}'), (column('AVUSI', k, w), f'aVUSi@{k}'),
                (column('ADDC', k, w), f'AddC@{k}'), (column('HARC', k, w), f'HarC@{k}')]
-    rows = [(list(DETECTORS), f'{len(DETECTORS)} detectors'), (pool, f'{len(pool)} detectors')]
-    fig, axes = plt.subplots(len(rows), len(columns), figsize=(2.1 * len(columns), 2.2 * len(rows) + 0.9))
-    for i, (dets, row_name) in enumerate(rows):
-        sub = table[table.set.isin(SETS[args.set]) & table.algorithm.isin(dets)]
+    rows = []
+    for set_name in ('paper', 'test'):
+        sub = table[table.set.isin(SETS[set_name]) & table.algorithm.isin(pool)]
+        rows.append((sub, f'{"Train" if set_name == "paper" else "Test"} ({sub.series.nunique()} series)'))
+    fig, axes = plt.subplots(len(rows), len(columns), figsize=(2.1 * len(columns), 2.2 * len(rows) + 0.7))
+    for i, (sub, row_name) in enumerate(rows):
         for j, (col, name) in enumerate(columns):
-            shares = label_shares(sub, col, dets)
+            shares = label_shares(sub, col, pool)
             if shares is None:
-                raise SystemExit(f'{col}: missing values for the {row_name} on the {args.set} set')
-            draw_pie(axes[i, j], shares, dets, min_pct=8, fontsize=9)
+                raise SystemExit(f'{col}: missing values for {row_name}')
+            draw_pie(axes[i, j], shares, pool, min_pct=8, fontsize=9)
             if i == 0:
                 axes[i, j].set_title(name, fontsize=13)
         axes[i, 0].text(-0.12, 0.5, row_name, transform=axes[i, 0].transAxes, ha='right', va='center',
-                        rotation=90, fontsize=12)
-    fig.legend(handles=[Patch(color=DETECTOR_COLORS[d], label=DETECTOR_LABELS[d]) for d in DETECTORS],
-               loc='lower center', ncol=5, frameon=False, fontsize=11, bbox_to_anchor=(0.5, 0.0))
-    fig.subplots_adjust(left=0.06, right=0.99, top=0.93, bottom=0.15, wspace=0.05, hspace=0.05)
-    stem = os.path.join(REPO_DIR, 'figures', 'model_selection', 'manuscript',
-                        f'label_pies_{args.set}_d{len(DETECTORS)}-{pool_name}_k{k}w{w}')
+                        rotation=90, fontsize=11)
+    fig.legend(handles=[Patch(color=DETECTOR_COLORS[d], label=DETECTOR_LABELS[d]) for d in pool],
+               loc='lower center', ncol=len(pool), frameon=False, fontsize=11, handlelength=1.2,
+               columnspacing=1.0, bbox_to_anchor=(0.5, 0.0))
+    fig.subplots_adjust(left=0.06, right=0.99, top=0.92, bottom=0.1, wspace=0.05, hspace=0.05)
+    stem = os.path.join(REPO_DIR, 'figures', 'model_selection', 'manuscript', f'label_pies_{pool_name}_train-test_k{k}w{w}')
     save(fig, stem)
     dest = copy_to_manuscript(stem)
     print(f'Copied to {os.path.relpath(dest, REPO_DIR)}' if dest else 'manuscript project not found, not copied')
-    for dets, row_name in rows:
-        sub = table[table.set.isin(SETS[args.set]) & table.algorithm.isin(dets)]
+    for sub, row_name in rows:
         print(row_name, '(% of series)')
-        print((100 * pd.DataFrame({name: label_shares(sub, col, dets) for col, name in columns})).round(1).to_string())
+        print((100 * pd.DataFrame({name: label_shares(sub, col, pool) for col, name in columns})).round(1).to_string())
 
 
 def main(argv=None):
@@ -129,7 +131,7 @@ def main(argv=None):
                    help='detectors left out (default: TranAD, RBF, MTAD-GAT; none: all 10)')
     p.add_argument('--pool-name', help='name of the pool in the file name (default: d<number of detectors>)')
     p.add_argument('--manuscript', action='store_true',
-                   help='appendix figure: all detectors and the pool, five measures at --k, --w, no title')
+                   help='appendix figure: the pool on the train and test series, five measures at --k, --w, no title')
     p.add_argument('--k', type=int, default=1, choices=KS, help='with --manuscript (default 1)')
     p.add_argument('--w', type=int, default=0, choices=WS, help='with --manuscript (default 0)')
     args = p.parse_args(argv)

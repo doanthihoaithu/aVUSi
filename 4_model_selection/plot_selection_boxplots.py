@@ -346,7 +346,7 @@ def main(argv=None):
                         'adds -<LABEL> to the file name')
     p.add_argument('--no-title', action='store_true')
     p.add_argument('--for-manuscript', action='store_true',
-                   help='no title; save in figures/model_selection/manuscript/ and copy the pdf to the manuscript '
+                   help='no title, no w subscript in the selector names; save in figures/model_selection/manuscript/ and copy the pdf to the manuscript '
                         f'project ({MANUSCRIPT_FIG_DIR}/ of AVUSI_MANUSCRIPT_DIR, default aVUSi_overleaf)')
     p.add_argument('--horizontal', action='store_true',
                    help='panels stacked, vertical boxes with names along the x axis; adds _horizontal to the file name')
@@ -358,8 +358,9 @@ def main(argv=None):
     if args.manuscript:
         args.weightings, args.panels, args.no_static, args.no_title = ['average'], ['VUS_PR-L64', 'NDCG-k5-w10'], True, True
         args.name = args.name or f'boxplots_{args.set}_{args.model}_selection_manuscript'
-    if args.for_manuscript:
+    if args.for_manuscript:  # no title; no w subscript in the selector names (it reads as part of k, e.g. @1_0)
         args.no_title = True
+        SELECTOR_NAMES.update({m: re.sub(r'\$_\{[^}]*\}\$', '', name) for m, name in SELECTOR_NAMES.items()})
 
     labels = K_LABELS[5]  # without --k: the selectors at k = 5 (k = 1 ones only with --k 1, never in the same figure)
     if args.w is not None and not args.k:

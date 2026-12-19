@@ -1,0 +1,24 @@
+\begin{table}[!tbp]
+\centering
+\caption{Model selection over the 7 detectors on the 417 synthetic test series: mean {\vuspr} ($\mathcal{L}=64$), NDCG@1 ($w=0$), explained precision at the top 1\% of the timestamps (EP@1\%) and its two factors, the precision of these alarms (Prec.@1\%) and the mean NDCG@1 of the correct alarms (NDCG@1$_\text{TP}$). Labels use $k=1$, $w=0$, $M=50$. Bold: best value per column and selection mode. $\dagger$: differs from MS-{\avusi}@1 (paired Wilcoxon signed-rank test, $p<0.01$).}
+\label{tab:model_selection}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{llccccc}
+\toprule
+Selection & Selector & {\vuspr} & NDCG@1 & EP@1\% & Prec.@1\% & NDCG@1$_\text{TP}$ \\
+\midrule
+\multirow{5}{*}{Single} & MS-{\vuspr} & 0.481 & 0.404 & 0.452 & 0.669 & 0.630 \\
+ & MS-NDCG@1 & 0.429 & \textbf{0.509} & 0.450 & 0.592 & \textbf{0.741} \\
+ & MS-{\avusi}@1 & 0.460 & 0.495 & \textbf{0.542} & \textbf{0.688} & 0.740 \\
+ & MS-$AddC$@1 & 0.470$^\dagger$ & 0.462$^\dagger$ & 0.524$^\dagger$ & 0.686$^\dagger$ & 0.712$^\dagger$ \\
+ & MS-$HarC$@1 & \textbf{0.483}$^\dagger$ & 0.442$^\dagger$ & 0.477$^\dagger$ & 0.655$^\dagger$ & 0.694$^\dagger$ \\
+\midrule
+\multirow{5}{*}{avg-top3} & MS-{\vuspr} & \textbf{0.548} & 0.533 & 0.548 & \textbf{0.653} & 0.824 \\
+ & MS-NDCG@1 & 0.411 & \textbf{0.582} & 0.479 & 0.540 & 0.868 \\
+ & MS-{\avusi}@1 & 0.467 & \textbf{0.582} & \textbf{0.567} & 0.626 & \textbf{0.886} \\
+ & MS-$AddC$@1 & 0.529$^\dagger$ & 0.565$^\dagger$ & 0.557 & 0.638$^\dagger$ & 0.859$^\dagger$ \\
+ & MS-$HarC$@1 & 0.529$^\dagger$ & 0.557$^\dagger$ & 0.547$^\dagger$ & 0.636 & 0.849$^\dagger$ \\
+\bottomrule
+\end{tabular}
+}
+\end{table}

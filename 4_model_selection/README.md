@@ -117,8 +117,12 @@ python 4_model_selection/plot_selection_boxplots.py --tag d7-noval-sqrtw-lr1e-3 
        --no-static --horizontal --k 1 --w 0 [--base-panels]
        # with --base-panels --for-manuscript: Fig. of Sect. 6 of the manuscript, without title, in
        # figures/model_selection/manuscript/ and copied to aVUSi_overleaf/figures/model_selection/
+       # (with --for-manuscript the selector names drop the w subscript)
 python 4_model_selection/evaluate_explained_precision.py [--decision vote] [--q 0.01 0.05]
        # -> results/settings_six/model_selection/explained_precision/<set>_<pool>_<prefix>_<decision>_top3{,_summary,_tests}.csv
+python 4_model_selection/make_selection_table.py      # Table of Sect. 6: the five d7 selectors (single and avg-top3), mean
+       # VUS-PR, NDCG@1, EP@1%, its precision and NDCG of the true positives, Wilcoxon against MS-aVUSi@1
+       # -> figures/model_selection/manuscript/table_selection_test_d7_k1w0.tex, copied to aVUSi_overleaf/tables/
 ```
 
 Agreement between the selector labels (per series, the pool's detectors ranked by VUS-PR, NDCG@k, aVUSi@k, AddC@k,
@@ -179,8 +183,8 @@ python 4_model_selection/build_ndcg_kw.py [--exclude ...]          # metrics_ndc
 python 4_model_selection/plot_ndcg_vs_k.py [--set test] [--exclude ...]          # mean NDCG@k vs k, per w and combined
 python 4_model_selection/plot_label_change_vs_w.py [--set test] [--exclude ...]  # % series whose NDCG@k label changes with w
 python 4_model_selection/plot_label_pies.py [--set test] [--exclude ...]         # label pies per measure and (k, w)
-python 4_model_selection/plot_label_pies.py --manuscript [--set test]               # appendix figure: 10 detectors and d7, five measures
-       # at k = 1, w = 0, no title; figures/model_selection/manuscript/, copied to aVUSi_overleaf/figures/model_selection/
+python 4_model_selection/plot_label_pies.py --manuscript                         # appendix figure: d7 on the train and test series,
+       # five measures at k = 1, w = 0, no title; figures/model_selection/manuscript/, copied to aVUSi_overleaf/figures/model_selection/
 ```
 
 `--exclude` without detectors uses all 10 (pool `d10`); the default pool is `d7` (without TranAD, RBF, MTAD-GAT).
