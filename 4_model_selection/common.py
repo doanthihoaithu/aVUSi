@@ -18,6 +18,8 @@ DETECTOR_SUBSETS = {
     # 'no dominant': without TranAD, RBF and AE (the most frequent labels); of the 21 sets of 5 of the other 7
     # detectors, the one whose smallest train class is the largest over the three labels (60 series, max/min <= 4.2)
     'd5nd': ['cblof', 'copod', 'denoising_auto_encoder', 'encdec_ad', 'omni_anomaly'],
+    # without TranAD, RBF and MTAD-GAT
+    'd7': ['cblof', 'auto_encoder', 'copod', 'denoising_auto_encoder', 'encdec_ad', 'hbos', 'omni_anomaly'],
 }
 
 # Measure / selector-label names carry every parameter of the measure, in the paper's notation, also when it is the

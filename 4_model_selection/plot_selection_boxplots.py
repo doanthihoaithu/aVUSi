@@ -265,7 +265,7 @@ def plot(table, title, save_stem, panels=BASE_PANELS, horizontal=False):
                 label.set_color(PALETTE[text])
         if horizontal:
             plt.setp(labels, rotation=60, ha='right', rotation_mode='anchor')
-            ax.set_ylabel(MEASURE_NAMES[m], fontsize=16)
+            ax.set_ylabel(MEASURE_NAMES[m].replace(' (', '\n(', 1), fontsize=16)  # parameters on a 2nd line: fits the panel
             ax.set_xlabel('')
             ax.set_ylim(0, 1)
             ax.grid(axis='y', alpha=0.3)
@@ -308,6 +308,10 @@ def main(argv=None):
     p.add_argument('--w', type=int, choices=[DEFAULT_W, 0],
                    help='with --k: DCM smoothing window of the NDCG / aVUSi panels and labels (default 10); --w 0: the '
                         'measures without smoothing and the selectors trained on them; _k<k>w0 in the file name')
+    p.add_argument('--label-w', type=int, choices=[DEFAULT_W, 0],
+                   help='with --k: DCM smoothing window of the selectors\' labels when it differs from --w, e.g. '
+                        '--w 10 --label-w 0: selectors trained on the w = 0 labels, panels at w = 10; adds '
+                        '_labels-w<w> to the file name')
     p.add_argument('--base-panels', action='store_true',
                    help='with --k: only the panels of the two base measures, VUS-PR and NDCG@k (no aVUSi@k panel); '
                         'adds _base to the file name')
@@ -338,11 +342,11 @@ def main(argv=None):
         p.error('--w needs --k')
     if args.k:
         w = DEFAULT_W if args.w is None else args.w
-        args.panels, labels = KW_PANELS[(args.k, w)], KW_LABELS[(args.k, w)]
+        args.panels, labels = KW_PANELS[(args.k, w)], KW_LABELS[(args.k, w if args.label_w is None else args.label_w)]
         if args.base_panels:
             args.panels = [m for m in args.panels if parse_name(m)[0] in ('VUS_PR', 'NDCG')]
-    elif args.base_panels:
-        p.error('--base-panels needs --k')
+    elif args.base_panels or args.label_w is not None:
+        p.error('--base-panels and --label-w need --k')
     if args.families:
         families = [tuple(f.split('=', 1)) for f in args.families]
         families = [(name + ' ', prefix) for name, prefix in families]
@@ -379,7 +383,9 @@ def main(argv=None):
     set_desc = {'paper': 'train set (the selectors\' training series, in-sample)', 'test': 'test set'}.get(
         args.set, f'{args.set} set')
     data = data_desc(families[0][1], labels)
-    ks = f'; @k: cutoff k of NDCG@k and aVUSi@k, unrelated to N;\n{PARAMS_NOTE}'
+    note = PARAMS_NOTE if args.w is None else PARAMS_NOTE.replace(f'w={DEFAULT_W};', f'w={args.w};').replace(
+        f'w={DEFAULT_W}, M', f'w={args.w}, M')  # the w of the measures in the panels
+    ks = f'; @k: cutoff k of NDCG@k and aVUSi@k, unrelated to N;\n{note}'
     title = (f'Synthetic, {set_desc} ({series_desc}), {pool}: selectors {selectors} trained on each measure\n'
              + (f'{data}\n' if data else '') +
              f'(AvgEns and Oracle over the same detectors; MS-<measure>: one detector, {args.decision}{mixing}{ks})')
@@ -390,6 +396,7 @@ def main(argv=None):
         stem += f'_k{args.k or DEFAULT_K}w{DEFAULT_W if args.w is None else args.w}'
     if not args.name and args.k:
         stem += '_base' if args.base_panels else ''
+        stem += f'_labels-w{args.label_w}' if args.label_w is not None and args.label_w != (args.w or DEFAULT_W) else ''
     elif not args.name and set(args.panels) != set(BASE_PANELS):  # other panels: do not overwrite the full figure
         stem += '_' + '-'.join(m for m in MEASURES if m in args.panels)
     if not args.name and args.test_subset:
