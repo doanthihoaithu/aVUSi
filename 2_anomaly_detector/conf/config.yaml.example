@@ -13,6 +13,8 @@ datasets:
     n_sensors: 10
   smd:
     n_sensors: 38
+  shad:
+    n_sensors: 171
 
 mts_running_dataset: settings_five
 

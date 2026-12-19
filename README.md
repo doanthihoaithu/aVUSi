@@ -486,6 +486,14 @@ of the synthsensor app).
 
 ---
 
+### SHAD (experimental)
+
+[SHAD](https://github.com/scality/shad) (215 real series of 171 dimensions with dimension-wise root-cause labels) can be
+prepared for the detectors with `process_shad_for_running_mts_detectors.py`; the commands are in `reproducible_notes`.
+It is not part of the paper's results yet.
+
+---
+
 [//]: # (## License)
 
 [//]: # ()

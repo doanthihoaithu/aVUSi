@@ -138,3 +138,12 @@ STEP 4 — Compute metrics  (Module 3)
       Input   →  reproduce_results/synthetic_scenarios_data/synthetic_scenario_data.csv
       Output  →  reproduce_results/combined_figures/synthetic_scenarios.{pdf,png}
                  reproduce_results/combined_figures/synthetic_scenarios_metrics.{tex,csv}
+  SHAD (experimental, not in the paper yet; 215 real series of 171 dimensions, github.com/scality/shad):
+    git clone --depth 1 --filter=blob:none --sparse https://github.com/scality/shad.git 2_anomaly_detector/data/raw/shad
+    git -C 2_anomaly_detector/data/raw/shad sparse-checkout set Dataset Annotations
+    python process_shad_for_running_mts_detectors.py
+      Output  →  2_anomaly_detector/data/mts/shad/semisupervised/  (83 nominal training series, 132 test series)
+    python 2_anomaly_detector/runner.py mts_running_dataset=shad mts_running_detector=<detector>
+      (AE and DAE need TensorFlow 2.15 / Keras 2, as in requirements.txt; RBF needs > 8 GB of free RAM on SHAD)
+    python 3_metric_calculator/recompute_metrics.py --dataset shad --series all --algorithms <detector> ...
+      Output  →  2_anomaly_detector/results/shad/recomputed/default/results.csv

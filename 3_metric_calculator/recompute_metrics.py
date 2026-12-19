@@ -173,7 +173,7 @@ def compute_one(task):
 # ── main ─────────────────────────────────────────────────────────────────────
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('--dataset', required=True, help='settings_six, smd or asd (a key of datasets in the config)')
+    p.add_argument('--dataset', required=True, help='settings_six, smd, asd or shad (a key of datasets in the config)')
     p.add_argument('--grid', choices=['default', 'reference', 'ndcg1', 'k1', 'k2', 'w0', 'k2w0', 'ndcg-kw', 'avusi-kw'],
                    default='default',
                    help='w0: NDCG@k and aVUSi@k for k = 5 and 1 without DCM smoothing (w = 0; M of the config); '
@@ -221,7 +221,12 @@ def main(argv=None):
     cfg = config.parameter_sensitivity_analysis.datasets[args.dataset]
     metric_cfg = {'vus_slope': cfg.vus_slope, 'vus_n_thresholds': cfg.vus_n_thresholds}
 
-    reference = pd.read_csv(reference_path(args.dataset))
+    if os.path.exists(reference_path(args.dataset)):
+        reference = pd.read_csv(reference_path(args.dataset))
+    else:  # a dataset without paper results yet (e.g. shad): use --series all and --algorithms
+        assert args.series == 'all' and args.algorithms and args.grid != 'reference', \
+            f'{reference_path(args.dataset)} does not exist: pass --series all and --algorithms'
+        reference = pd.DataFrame(columns=['algorithm', 'test_batch_id'])
     if args.grid in ('w0', 'k2w0'):
         ks = (5, 1) if args.grid == 'w0' else (2,)
         ndcg_grid = [(k, 0) for k in ks]
