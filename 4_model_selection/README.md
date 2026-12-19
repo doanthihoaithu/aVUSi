@@ -179,6 +179,8 @@ python 4_model_selection/build_ndcg_kw.py [--exclude ...]          # metrics_ndc
 python 4_model_selection/plot_ndcg_vs_k.py [--set test] [--exclude ...]          # mean NDCG@k vs k, per w and combined
 python 4_model_selection/plot_label_change_vs_w.py [--set test] [--exclude ...]  # % series whose NDCG@k label changes with w
 python 4_model_selection/plot_label_pies.py [--set test] [--exclude ...]         # label pies per measure and (k, w)
+python 4_model_selection/plot_label_pies.py --manuscript [--set test]               # appendix figure: 10 detectors and d7, five measures
+       # at k = 1, w = 0, no title; figures/model_selection/manuscript/, copied to aVUSi_overleaf/figures/model_selection/
 ```
 
 `--exclude` without detectors uses all 10 (pool `d10`); the default pool is `d7` (without TranAD, RBF, MTAD-GAT).
